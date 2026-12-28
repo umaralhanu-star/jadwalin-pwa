@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F8578"/>
+      <stop offset="100%" stop-color="#096057"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Calendar accent on left of j -->
+  <rect x="164" y="210" width="90" height="82" rx="16" fill="none" stroke="#FFFFFF" stroke-width="20"/>
+  <line x1="164" y1="242" x2="254" y2="242" stroke="#FFFFFF" stroke-width="18"/>
+  <line x1="190" y1="188" x2="190" y2="218" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+  <line x1="228" y1="188" x2="228" y2="218" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+  <!-- Stylized J curve -->
+  <path d="M 278 210 L 278 320 C 278 378 238 408 192 408 C 164 408 144 396 134 382" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 4-point Golden Star -->
+  <path d="M 280 96 Q 280 148 332 148 Q 280 148 280 200 Q 280 148 228 148 Q 280 148 280 96 Z" fill="#F5A623"/>
+</svg>

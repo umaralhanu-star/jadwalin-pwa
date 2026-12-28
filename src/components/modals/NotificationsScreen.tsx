@@ -1,0 +1,272 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Bell,
+  Calendar,
+  CheckCheck,
+  ChevronLeft,
+  Clock,
+  Megaphone,
+} from "lucide-react";
+import { useApp } from "@/context/AppContext";
+import { formatDeadlineRelative, getTodayDayName } from "@/lib/dateUtils";
+
+interface NotificationsScreenProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+type NotifCategory = "all" | "deadline" | "jadwal" | "kelas";
+
+interface NotifItem {
+  id: string;
+  category: "deadline" | "jadwal" | "kelas";
+  title: string;
+  subtitle: string;
+  meta: string;
+  badge?: string;
+  urgent?: boolean;
+  createdAt?: string;
+}
+
+function formatTimeAgo(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.max(1, Math.floor(diffMs / 60000));
+  if (mins < 60) return `${mins} mnt lalu`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} jam lalu`;
+  const days = Math.floor(hrs / 24);
+  return `${days} hari lalu`;
+}
+
+export function NotificationsScreen({
+  open,
+  onClose,
+}: NotificationsScreenProps) {
+  const {
+    academicData,
+    myClassAnnouncements,
+    notifsLastReadAt,
+    markAllNotifsRead,
+    setActiveTab,
+  } = useApp();
+
+  const [filter, setFilter] = useState<NotifCategory>("all");
+  const todayName = getTodayDayName();
+
+  const items = useMemo<NotifItem[]>(() => {
+    const list: NotifItem[] = [];
+
+    // 1. Class Announcements from Admin
+    for (const ann of myClassAnnouncements) {
+      list.push({
+        id: ann.id,
+        category: "kelas",
+        title: ann.title,
+        subtitle: ann.message,
+        meta: `${ann.authorName} · ${formatTimeAgo(ann.createdAt)}`,
+        badge: ann.classCode,
+        urgent: ann.priority === "penting",
+        createdAt: ann.createdAt,
+      });
+    }
+
+    // 2. Upcoming / Urgent Deadlines
+    const activeTasks = academicData.tasks
+      .filter((t) => t.status !== "selesai")
+      .sort(
+        (a, b) =>
+          new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
+      );
+    for (const t of activeTasks) {
+      const dl = formatDeadlineRelative(t.deadline);
+      list.push({
+        id: `dl_${t.id}`,
+        category: "deadline",
+        title: t.title,
+        subtitle: `${t.course} · Deadline ${dl.label}, ${dl.timeText}`,
+        meta: dl.isUrgent ? "Mendesak" : "Pengingat Tugas",
+        badge: dl.label,
+        urgent: dl.isUrgent,
+      });
+    }
+
+    // 3. Today's Schedule Reminders
+    const todaySchedules = academicData.schedules.filter(
+      (s) => s.day === todayName
+    );
+    for (const s of todaySchedules) {
+      list.push({
+        id: `sch_${s.id}`,
+        category: "jadwal",
+        title: s.course,
+        subtitle: `${s.room} · ${s.startTime.replace(":", ".")} – ${s.endTime.replace(":", ".")} WIB`,
+        meta: `Jadwal ${todayName}`,
+        badge: s.startTime.replace(":", "."),
+      });
+    }
+
+    return list;
+  }, [academicData, myClassAnnouncements, todayName]);
+
+  const filtered = useMemo(() => {
+    if (filter === "all") return items;
+    return items.filter((i) => i.category === filter);
+  }, [items, filter]);
+
+  const handleTapItem = (cat: NotifItem["category"]) => {
+    onClose();
+    if (cat === "deadline") setActiveTab("tugas");
+    else if (cat === "jadwal") setActiveTab("jadwal");
+    else setActiveTab("kelas");
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 24 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="fixed inset-0 z-50 mx-auto w-full max-w-[430px] h-dvh flex flex-col bg-[#F8FAFC] dark:bg-[#09090B] text-slate-900 dark:text-zinc-100"
+        >
+          {/* Full-screen Header */}
+          <header className="shrink-0 px-4 pt-5 pb-3 bg-white/95 dark:bg-[#0F1115]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Kembali"
+                className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-zinc-200 cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <h1 className="text-base font-bold tracking-tight">Notifikasi</h1>
+              <button
+                type="button"
+                onClick={markAllNotifsRead}
+                title="Tandai semua dibaca"
+                className="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <CheckCheck className="w-3.5 h-3.5" /> Dibaca
+              </button>
+            </div>
+
+            {/* Category Filter Pills (Semua | Deadline | Jadwal | Kelas) */}
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: "all", label: "Semua" },
+                  { id: "kelas", label: "Kelas" },
+                  { id: "deadline", label: "Deadline" },
+                  { id: "jadwal", label: "Jadwal" },
+                ] as { id: NotifCategory; label: string }[]
+              ).map((tab) => {
+                const active = filter === tab.id;
+                const count =
+                  tab.id === "all"
+                    ? items.length
+                    : items.filter((i) => i.category === tab.id).length;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                      active
+                        ? "bg-[#0F766E] text-white"
+                        : "bg-slate-100 dark:bg-[#18181B] text-slate-600 dark:text-zinc-400 border border-transparent dark:border-white/[0.08]"
+                    }`}
+                  >
+                    {tab.label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </header>
+
+          {/* Notification Feed */}
+          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5 pb-safe">
+            {filtered.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center px-6">
+                <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-400 dark:text-zinc-500 mb-3">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-bold">Belum ada notifikasi</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                  Pengumuman dari Admin Kelas, pengingat jadwal, dan deadline
+                  tugas akan muncul di sini.
+                </p>
+              </div>
+            ) : (
+              filtered.map((item) => {
+                const isUnread =
+                  !notifsLastReadAt ||
+                  (item.createdAt &&
+                    new Date(item.createdAt) > new Date(notifsLastReadAt));
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleTapItem(item.category)}
+                    className="w-full text-left rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 p-3.5 flex items-start gap-3 transition-colors cursor-pointer"
+                  >
+                    <div
+                      className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        item.category === "kelas"
+                          ? "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
+                          : item.category === "deadline"
+                          ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                          : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
+                      }`}
+                    >
+                      {item.category === "kelas" ? (
+                        <Megaphone className="w-4 h-4" />
+                      ) : item.category === "deadline" ? (
+                        <Clock className="w-4 h-4" />
+                      ) : (
+                        <Calendar className="w-4 h-4" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-zinc-100 leading-snug">
+                          {item.title}
+                        </p>
+                        {item.badge && (
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                              item.urgent
+                                ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                                : "bg-slate-100 dark:bg-zinc-800 text-[#0F766E] dark:text-[#14B8A6]"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                        {item.subtitle}
+                      </p>
+                      <div className="mt-2 flex items-center gap-2 text-[10px] font-medium text-slate-400 dark:text-zinc-500">
+                        {isUnread && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#14B8A6]" />
+                        )}
+                        <span>{item.meta}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Jadwalin — Personal Academic Management System",
+  "short_name": "Jadwalin",
+  "description": "Collect, Organize, Remind. Kelola jadwal kuliah, tugas, kode kelas, pengingat WhatsApp, dan asisten Alin AI dalam satu PWA.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0F766E",
+  "theme_color": "#0F766E",
+  "orientation": "portrait",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

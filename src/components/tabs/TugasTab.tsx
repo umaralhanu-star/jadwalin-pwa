@@ -1,0 +1,620 @@
+"use client";
+
+import React, { useMemo, useRef, useState } from "react";
+import {
+  Bell,
+  CalendarPlus,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useApp } from "@/context/AppContext";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import {
+  formatDeadlineRelative,
+  getStatusBadgeStyle,
+  getStatusLabel,
+} from "@/lib/dateUtils";
+import { parseIcsContent, SAMPLE_DEMO_ICS } from "@/lib/icsParser";
+import { TaskItem, TaskStatus } from "@/types/jadwalin";
+
+interface TugasTabProps {
+  onOpenWaModal: () => void;
+}
+
+export function TugasTab({ onOpenWaModal }: TugasTabProps) {
+  const {
+    currentUser,
+    academicData,
+    addTask,
+    updateTaskStatus,
+    deleteTask,
+    importFromIcs,
+  } = useApp();
+
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
+  const [courseFilter, setCourseFilter] = useState<string>("all");
+  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showIcsModal, setShowIcsModal] = useState(false);
+  const [icsFeedback, setIcsFeedback] = useState<string | null>(null);
+
+  // Add task form
+  const [title, setTitle] = useState("");
+  const [course, setCourse] = useState("");
+  const [deadline, setDeadline] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 2);
+    d.setHours(23, 59, 0, 0);
+    return d.toISOString().slice(0, 16);
+  });
+  const [elenaUrl, setElenaUrl] = useState("https://elena.nurulfikri.ac.id");
+  const [notes, setNotes] = useState("");
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const counts = useMemo(() => {
+    return {
+      belum_mulai: academicData.tasks.filter((t) => t.status === "belum_mulai")
+        .length,
+      dikerjakan: academicData.tasks.filter((t) => t.status === "dikerjakan")
+        .length,
+      selesai: academicData.tasks.filter((t) => t.status === "selesai").length,
+    };
+  }, [academicData.tasks]);
+
+  const coursesSummary = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of academicData.tasks) {
+      map.set(t.course, (map.get(t.course) || 0) + 1);
+    }
+    return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
+  }, [academicData.tasks]);
+
+  const filteredTasks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return academicData.tasks
+      .filter((t) => (statusFilter === "all" ? true : t.status === statusFilter))
+      .filter((t) => (courseFilter === "all" ? true : t.course === courseFilter))
+      .filter(
+        (t) =>
+          !q ||
+          t.title.toLowerCase().includes(q) ||
+          t.course.toLowerCase().includes(q)
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
+      );
+  }, [academicData.tasks, statusFilter, courseFilter, query]);
+
+  const handleAddTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !course.trim()) return;
+    addTask({
+      title: title.trim(),
+      course: course.trim(),
+      deadline: new Date(deadline).toISOString(),
+      status: "belum_mulai",
+      elenaUrl: elenaUrl.trim() || "https://elena.nurulfikri.ac.id",
+      notes: notes.trim() || undefined,
+    });
+    setTitle("");
+    setCourse("");
+    setNotes("");
+    setShowAddModal(false);
+  };
+
+  const handleIcsText = (text: string) => {
+    const parsed = parseIcsContent(text);
+    if (parsed.tasks.length === 0 && parsed.schedules.length === 0) {
+      setIcsFeedback("Tidak ditemukan acara VEVENT yang valid di file .ics.");
+      return;
+    }
+    const res = importFromIcs(parsed);
+    setIcsFeedback(
+      `Berhasil mengimpor ${res.addedTasks} tugas dan ${res.addedSchedules} jadwal.`
+    );
+  };
+
+  const handleIcsFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        handleIcsText(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  return (
+    <div className="px-5 pt-6 space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setShowIcsModal(true)}
+          title="Impor Kalender .ics"
+          className="h-9 px-3 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Upload className="w-3.5 h-3.5" /> .ics
+        </button>
+        <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
+          Tugas
+        </h1>
+        <button
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          aria-label="Tambah tugas manual"
+          className="h-9 w-9 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white flex items-center justify-center cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Search Bar */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Cari tugas atau mata kuliah"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6]"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowIcsModal(true)}
+          aria-label="Impor .ics"
+          className="h-10 w-10 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-[#0F766E] dark:text-[#14B8A6] flex items-center justify-center shrink-0 cursor-pointer"
+        >
+          <CalendarPlus className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* 3 Uniform Status Filter Cards */}
+      <div className="grid grid-cols-3 gap-2.5">
+        {(
+          [
+            {
+              id: "belum_mulai",
+              label: "Belum mulai",
+              count: counts.belum_mulai,
+              lightBg: "bg-[#FFEBEB]",
+              dot: "bg-red-500",
+              numColor: "text-red-600 dark:text-red-400",
+              activeBorder: "border-red-500 dark:border-red-400",
+            },
+            {
+              id: "dikerjakan",
+              label: "Dikerjakan",
+              count: counts.dikerjakan,
+              lightBg: "bg-[#FEF4D1]",
+              dot: "bg-amber-500",
+              numColor: "text-amber-700 dark:text-amber-400",
+              activeBorder: "border-amber-500 dark:border-amber-400",
+            },
+            {
+              id: "selesai",
+              label: "Selesai",
+              count: counts.selesai,
+              lightBg: "bg-[#E3F6F3]",
+              dot: "bg-[#14B8A6]",
+              numColor: "text-[#0F766E] dark:text-[#14B8A6]",
+              activeBorder: "border-[#0F766E] dark:border-[#14B8A6]",
+            },
+          ] as const
+        ).map((card) => {
+          const active = statusFilter === card.id;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() =>
+                setStatusFilter((prev) => (prev === card.id ? "all" : card.id))
+              }
+              className={`rounded-xl p-3 text-left transition-all cursor-pointer border ${
+                card.lightBg
+              } dark:bg-[#18181B] ${
+                active
+                  ? card.activeBorder
+                  : "border-transparent dark:border-white/[0.08]"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <p className={`text-xl font-extrabold leading-none ${card.numColor}`}>
+                  {card.count}
+                </p>
+                <span className={`h-2 w-2 rounded-full ${card.dot}`} />
+              </div>
+              <p className="mt-2 text-[11px] font-semibold text-slate-700 dark:text-zinc-400">
+                {card.label}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* WhatsApp Reminder Strip (Neutral in Dark Mode) */}
+      <div className="rounded-xl bg-[#0F766E] dark:bg-[#18181B] dark:border dark:border-white/[0.08] text-white dark:text-zinc-100 px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold leading-snug">
+          {currentUser?.waReminderEnabled
+            ? `Pengingat WA H-2 aktif (${currentUser.waNumber || "Terhubung"})`
+            : "Hubungkan WhatsApp untuk pengingat H-2"}
+        </p>
+        <button
+          type="button"
+          onClick={onOpenWaModal}
+          className="px-3.5 py-1.5 rounded-lg bg-[#F5A623] dark:bg-[#0F766E] text-zinc-950 dark:text-white text-[11px] font-bold shrink-0 cursor-pointer"
+        >
+          {currentUser?.waReminderEnabled ? "Atur" : "Hubungkan"}
+        </button>
+      </div>
+
+      {/* Per Mata Kuliah */}
+      {coursesSummary.length > 0 && (
+        <section>
+          <div className="flex items-center justify-between mb-2.5">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
+              Per mata kuliah
+            </h2>
+            {courseFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => setCourseFilter("all")}
+                className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
+              >
+                Lihat semua
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            {coursesSummary.map((c) => {
+              const active = courseFilter === c.name;
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() =>
+                    setCourseFilter((prev) => (prev === c.name ? "all" : c.name))
+                  }
+                  className={`px-3.5 py-2.5 rounded-xl border shrink-0 text-left transition-colors cursor-pointer ${
+                    active
+                      ? "bg-[#0F766E] text-white border-[#0F766E]"
+                      : "bg-white dark:bg-[#18181B] border-slate-200/70 dark:border-white/[0.08] text-slate-800 dark:text-zinc-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <FileText
+                      className={`w-3.5 h-3.5 ${
+                        active ? "text-white" : "text-[#0F766E] dark:text-[#14B8A6]"
+                      }`}
+                    />
+                    <span className="text-xs font-bold">{c.name}</span>
+                  </div>
+                  <p
+                    className={`text-[10px] mt-0.5 ${
+                      active ? "text-white/80" : "text-slate-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    {c.count} tugas
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Deadline Terdekat / Daftar Tugas */}
+      <section>
+        <div className="flex items-center justify-between mb-2.5">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
+              {statusFilter === "all"
+                ? "Deadline terdekat"
+                : `Status: ${getStatusLabel(statusFilter)}`}
+            </h2>
+            {(statusFilter !== "all" || courseFilter !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setCourseFilter("all");
+                }}
+                className="text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6] underline cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <span className="text-xs font-medium text-slate-400 dark:text-zinc-500">
+            {filteredTasks.length} tugas
+          </span>
+        </div>
+
+        {filteredTasks.length === 0 ? (
+          <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-6 text-center">
+            <div className="mx-auto h-10 w-10 rounded-xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-[#0F766E] dark:text-[#14B8A6] mb-2.5">
+              <Bell className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+              Belum ada tugas di sini
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+              Tambah tugas manual, impor file <code>.ics</code>, atau gabung
+              Kode Kelas.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="mt-3.5 px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
+            >
+              + Tambah Tugas Pertama
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {filteredTasks.map((task) => {
+              const dl = formatDeadlineRelative(task.deadline);
+              return (
+                <div
+                  key={task.id}
+                  onClick={() => setSelectedTask(task)}
+                  className="rounded-xl bg-white dark:bg-[#18181B] p-3.5 border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
+                        {task.title}
+                      </p>
+                      {task.sourceClassCode && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[9px] font-bold text-[#0F766E] dark:text-[#14B8A6] shrink-0">
+                          {task.sourceClassCode}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate mt-0.5">
+                      {task.course} · {dl.label}, {dl.timeText}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-semibold shrink-0 ${getStatusBadgeStyle(
+                      task.status
+                    )}`}
+                  >
+                    {getStatusLabel(task.status)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Task Detail Bottom Sheet */}
+      <BottomSheet
+        open={Boolean(selectedTask)}
+        onClose={() => setSelectedTask(null)}
+        title={selectedTask?.title || "Detail Tugas"}
+        badge={
+          selectedTask?.sourceClassCode
+            ? `Kelas ${selectedTask.sourceClassCode}`
+            : "Tugas Pribadi"
+        }
+      >
+        {selectedTask && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 p-3.5 border border-slate-200/70 dark:border-white/[0.08] space-y-1 text-xs">
+              <p>
+                <span className="text-slate-400 dark:text-zinc-500">
+                  Mata Kuliah:
+                </span>{" "}
+                <strong className="text-slate-900 dark:text-zinc-100">
+                  {selectedTask.course}
+                </strong>
+              </p>
+              <p>
+                <span className="text-slate-400 dark:text-zinc-500">
+                  Deadline:
+                </span>{" "}
+                <strong className="text-slate-900 dark:text-zinc-100">
+                  {formatDeadlineRelative(selectedTask.deadline).label},{" "}
+                  {formatDeadlineRelative(selectedTask.deadline).timeText}
+                </strong>
+              </p>
+              {selectedTask.notes && (
+                <p className="pt-1 text-slate-600 dark:text-zinc-300">
+                  {selectedTask.notes}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs font-bold mb-2">Status Pengerjaan Personal</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: "belum_mulai", label: "Belum mulai" },
+                    { id: "dikerjakan", label: "Dikerjakan" },
+                    { id: "selesai", label: "Selesai" },
+                  ] as { id: TaskStatus; label: string }[]
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      updateTaskStatus(selectedTask.id, st.id);
+                      setSelectedTask({ ...selectedTask, status: st.id });
+                    }}
+                    className={`py-2.5 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                      selectedTask.status === st.id
+                        ? "bg-[#0F766E] text-white border-[#0F766E]"
+                        : "bg-slate-50 dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-zinc-300"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <a
+                href={selectedTask.elenaUrl || "https://elena.nurulfikri.ac.id"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm inline-flex items-center justify-center gap-2"
+              >
+                <ExternalLink className="w-4 h-4" /> Buka di Elena
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteTask(selectedTask.id);
+                  setSelectedTask(null);
+                }}
+                aria-label="Hapus tugas"
+                className="h-12 w-12 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
+
+      {/* Add Manual Task Modal */}
+      <BottomSheet
+        open={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title="Tambah Tugas Baru"
+        badge="Input Manual"
+      >
+        <form onSubmit={handleAddTask} className="space-y-3">
+          <div>
+            <label className="block text-xs font-bold mb-1">Judul Tugas</label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Mis. Makalah Analisis Regresi"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">Mata Kuliah</label>
+            <input
+              type="text"
+              required
+              value={course}
+              onChange={(e) => setCourse(e.target.value)}
+              placeholder="Mis. Statistika"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">Deadline</label>
+            <input
+              type="datetime-local"
+              required
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">
+              Tautan Elena / LMS (opsional)
+            </label>
+            <input
+              type="url"
+              value={elenaUrl}
+              onChange={(e) => setElenaUrl(e.target.value)}
+              placeholder="https://elena.nurulfikri.ac.id"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">
+              Catatan (opsional)
+            </label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Format PDF, maksimal 5 halaman"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+          >
+            Simpan Tugas
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* Import .ics Modal */}
+      <BottomSheet
+        open={showIcsModal}
+        onClose={() => {
+          setShowIcsModal(false);
+          setIcsFeedback(null);
+        }}
+        title="Impor Kalender (.ics)"
+        badge="Aman Tanpa Login LMS"
+      >
+        <div className="space-y-3 text-xs">
+          <p className="text-slate-500 dark:text-zinc-400 leading-relaxed">
+            Ekspor file kalender <code>.ics</code> dari Elena / Google Calendar,
+            lalu unggah di sini untuk dibaca secara lokal di browser.
+          </p>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".ics,text/calendar"
+            onChange={handleIcsFileChange}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full py-3.5 rounded-xl border border-dashed border-[#0F766E]/50 dark:border-[#14B8A6]/40 bg-slate-50 dark:bg-zinc-900 text-[#0F766E] dark:text-[#14B8A6] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Upload className="w-4 h-4" /> Pilih File .ics dari Perangkat
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleIcsText(SAMPLE_DEMO_ICS)}
+            className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold cursor-pointer"
+          >
+            Coba Impor File .ics Contoh
+          </button>
+
+          {icsFeedback && (
+            <div className="rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 p-3 text-[#0F766E] dark:text-[#14B8A6] font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{icsFeedback}</span>
+            </div>
+          )}
+        </div>
+      </BottomSheet>
+    </div>
+  );
+}
