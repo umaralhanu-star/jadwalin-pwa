@@ -11,6 +11,7 @@ import { ProfilTab } from "@/components/tabs/ProfilTab";
 import { WhatsAppReminderModal } from "@/components/modals/WhatsAppReminderModal";
 import { AlinModal } from "@/components/modals/AlinModal";
 import { NotificationsScreen } from "@/components/modals/NotificationsScreen";
+import { PwaInstallBanner } from "@/components/pwa/PwaInstallBanner";
 
 export function AppShell() {
   const { activeTab, setActiveTab } = useApp();
@@ -20,6 +21,7 @@ export function AppShell() {
 
   return (
     <div className="relative min-h-dvh w-full bg-[#F8FAFC] dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 pb-28">
+      <PwaInstallBanner />
       {activeTab === "home" && (
         <HomeTab
           onOpenAlin={() => setShowAlinModal(true)}

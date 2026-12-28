@@ -1,4 +1,4 @@
-const CACHE_NAME = "jadwalin-pwa-v1";
+const CACHE_NAME = "jadwalin-pwa-v2";
 const PRECACHE_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -51,7 +51,13 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
           return response;
         })
-        .catch(() => caches.match("/") || caches.match(request))
+        .catch(async () => {
+          return (
+            (await caches.match(request)) ||
+            (await caches.match("/")) ||
+            Response.error()
+          );
+        })
     );
     return;
   }
