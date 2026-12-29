@@ -40,18 +40,18 @@ export function BottomSheet({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px]"
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[3px]"
           onClick={onClose}
         >
           <motion.div
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", damping: 28, stiffness: 320 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: "spring", damping: 28, stiffness: 360 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[430px] max-h-[86dvh] flex flex-col rounded-t-[24px] bg-white dark:bg-[#18181B] p-5 pb-safe shadow-2xl border-t border-slate-200/80 dark:border-white/[0.08]"
+            className="w-full max-w-[392px] max-h-[84dvh] flex flex-col rounded-[24px] bg-white dark:bg-[#18181B] p-5 shadow-2xl border border-slate-200/80 dark:border-white/[0.08]"
           >
-            <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-slate-200 dark:bg-zinc-700 shrink-0" />
             <div className="flex items-start justify-between gap-2 mb-4 shrink-0">
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 {badge && (

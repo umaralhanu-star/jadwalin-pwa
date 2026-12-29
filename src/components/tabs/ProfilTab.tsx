@@ -17,6 +17,7 @@ import {
   Info,
   KeyRound,
   LogOut,
+  Mail,
   MessageSquare,
   Moon,
   Pencil,
@@ -37,6 +38,12 @@ import { downloadIcsFile } from "@/lib/icsParser";
 import { DEMO_USER_ID } from "@/lib/storage";
 import { getWaLeadTimeShort, tr } from "@/lib/i18n";
 import { Language } from "@/types/jadwalin";
+import {
+  AboutJadwalinPage,
+  FaqPage,
+  FeedbackPage,
+  PrivacyPolicyPage,
+} from "./ProfilInfoPages";
 
 interface ProfilTabProps {
   onOpenWaModal: () => void;
@@ -93,10 +100,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     setLanguage,
     setActiveTab,
     hasUnreadNotifs,
-    feedbacks,
-    submitFeedback,
     updateCurrentUserProfile,
     changePassword,
+    changeEmail,
     resetCurrentUserData,
     deleteCurrentAccount,
     logout,
@@ -105,16 +111,21 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
   const t = (id: string, en: string) => tr(language, id, en);
 
-  const [subView, setSubView] = useState<"main" | "account" | "settings">(
-    "main"
+  const [subView, setSubView] = useState<
+    "main" | "account" | "settings" | "faq" | "feedback" | "privacy" | "about"
+  >("main");
+  const isSettingsChild =
+    subView === "faq" ||
+    subView === "feedback" ||
+    subView === "privacy" ||
+    subView === "about";
+  useBackHandler(
+    subView !== "main",
+    () => setSubView(isSettingsChild ? "settings" : "main"),
+    50
   );
-  useBackHandler(subView !== "main", () => setSubView("main"), 50);
 
   const [showEditModal, setShowEditModal] = useState(false);
-  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [showAboutModal, setShowAboutModal] = useState(false);
-  const [showFaqModal, setShowFaqModal] = useState(false);
-  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [showDeleteAccModal, setShowDeleteAccModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -131,7 +142,14 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   );
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
-  // Account security (change password)
+  // Account security (change email & password)
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPass, setEmailPass] = useState("");
+  const [emailMsg, setEmailMsg] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+
   const [oldPass, setOldPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [passMsg, setPassMsg] = useState<{
@@ -139,9 +157,6 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     text: string;
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
-
-  const [feedbackText, setFeedbackText] = useState("");
-  const [feedbackSent, setFeedbackSent] = useState(false);
 
   const todayName = localDate();
   const initial = (currentUser?.name || "J").charAt(0).toUpperCase();
@@ -187,6 +202,25 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     setShowEditModal(false);
   };
 
+  const handleChangeEmail = (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailMsg(null);
+    const res = changeEmail(newEmail, emailPass);
+    if (!res.ok) {
+      setEmailMsg({
+        type: "err",
+        text: res.error || t("Gagal mengubah email.", "Failed to update email."),
+      });
+    } else {
+      setEmailMsg({
+        type: "ok",
+        text: t("Alamat email berhasil diperbarui.", "Email address updated successfully."),
+      });
+      setNewEmail("");
+      setEmailPass("");
+    }
+  };
+
   const handleChangePassword = (e: React.FormEvent) => {
     e.preventDefault();
     setPassMsg(null);
@@ -227,6 +261,25 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "en")} on`
       )
     : t("Belum aktif", "Off");
+
+  /* ---------- Dedicated Full Info Sub-Pages ---------- */
+  if (subView === "faq") {
+    return (
+      <FaqPage
+        onBack={() => setSubView("settings")}
+        onOpenFeedback={() => setSubView("feedback")}
+      />
+    );
+  }
+  if (subView === "feedback") {
+    return <FeedbackPage onBack={() => setSubView("settings")} />;
+  }
+  if (subView === "privacy") {
+    return <PrivacyPolicyPage onBack={() => setSubView("settings")} />;
+  }
+  if (subView === "about") {
+    return <AboutJadwalinPage onBack={() => setSubView("settings")} />;
+  }
 
   /* ---------- Sub-screen 1: Akun Saya ---------- */
   if (subView === "account") {
@@ -303,6 +356,67 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               <span className="font-semibold">{providerLabel}</span>
             </div>
           </div>
+        </section>
+
+        {/* Ubah Alamat Email */}
+        <section className="border-t border-slate-200 pt-5 dark:border-zinc-800 space-y-3">
+          <div className="flex items-center gap-2">
+            <Mail size={17} className={accent} />
+            <h2 className="text-[16px] font-bold tracking-tight">
+              {t("Ubah Alamat Email", "Change Email Address")}
+            </h2>
+          </div>
+
+          <form onSubmit={handleChangeEmail} className="space-y-2.5">
+            <input
+              type="email"
+              required
+              value={newEmail}
+              onChange={(e) => {
+                setNewEmail(e.target.value);
+                setEmailMsg(null);
+              }}
+              placeholder={t(
+                "Alamat email baru (mis. nama@kampus.ac.id)",
+                "New email address (e.g. name@campus.edu)"
+              )}
+              className={inputCls}
+            />
+            {currentUser?.authProvider === "email" && (
+              <input
+                type="password"
+                required
+                value={emailPass}
+                onChange={(e) => {
+                  setEmailPass(e.target.value);
+                  setEmailMsg(null);
+                }}
+                placeholder={t(
+                  "Konfirmasi kata sandi saat ini",
+                  "Confirm current password"
+                )}
+                className={inputCls}
+              />
+            )}
+            {emailMsg && (
+              <p
+                className={`text-xs font-semibold flex items-center gap-1.5 ${
+                  emailMsg.type === "ok"
+                    ? accent
+                    : "text-red-600 dark:text-red-400"
+                }`}
+              >
+                {emailMsg.type === "ok" && <CheckCircle2 className="size-3.5 shrink-0" />}
+                <span>{emailMsg.text}</span>
+              </p>
+            )}
+            <button
+              type="submit"
+              className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer transition-colors"
+            >
+              {t("Perbarui Alamat Email", "Update Email Address")}
+            </button>
+          </form>
         </section>
 
         {/* Sandi & Keamanan */}
@@ -722,7 +836,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
             <button
               type="button"
-              onClick={() => setShowPrivacyModal(true)}
+              onClick={() => setSubView("privacy")}
               className={listRow}
             >
               <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
@@ -762,7 +876,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           <div className="divide-y divide-slate-200 dark:divide-zinc-800">
             <button
               type="button"
-              onClick={() => setShowFaqModal(true)}
+              onClick={() => setSubView("faq")}
               className={listRow}
             >
               <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
@@ -774,11 +888,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
             <button
               type="button"
-              onClick={() => {
-                setFeedbackSent(false);
-                setFeedbackText("");
-                setShowFeedbackModal(true);
-              }}
+              onClick={() => setSubView("feedback")}
               className={listRow}
             >
               <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
@@ -790,7 +900,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
             <button
               type="button"
-              onClick={() => setShowPrivacyModal(true)}
+              onClick={() => setSubView("privacy")}
               className={listRow}
             >
               <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
@@ -802,7 +912,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
             <button
               type="button"
-              onClick={() => setShowAboutModal(true)}
+              onClick={() => setSubView("about")}
               className={listRow}
             >
               <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
@@ -810,7 +920,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 {t("Tentang Jadwalin", "About Jadwalin")}
               </span>
               <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${muted}`}>
-                v1.0.0
+                v1.5.0
                 <ChevronRight size={17} />
               </span>
             </button>
@@ -828,102 +938,6 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <p className={`text-center text-xs pb-2 ${muted}`}>
           Jadwalin — Your Academic Life, Organized.
         </p>
-
-        {/* Modals */}
-        <PrivacyPolicyModal
-          open={showPrivacyModal}
-          onClose={() => setShowPrivacyModal(false)}
-          language={language}
-        />
-        <AboutModal
-          open={showAboutModal}
-          onClose={() => setShowAboutModal(false)}
-          language={language}
-        />
-        <BottomSheet
-          open={showFaqModal}
-          onClose={() => setShowFaqModal(false)}
-          title={t("Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
-          badge={t("Panduan Cepat", "Quick Guide")}
-        >
-          <div className="space-y-4 text-sm leading-relaxed text-slate-700 dark:text-zinc-300">
-            <div>
-              <p className="font-semibold text-slate-900 dark:text-zinc-50">
-                {t(
-                  "Apakah Jadwalin perlu login akun LMS Elena?",
-                  "Does Jadwalin require my LMS (Elena) password?"
-                )}
-              </p>
-              <p className={`mt-1 text-xs ${muted}`}>
-                {t(
-                  "Tidak. Demi keamanan privasi, Jadwalin menggunakan tautan langsung ke Elena, impor kalender .ics, Kode Kelas, dan Alin AI.",
-                  "No. For privacy and security, Jadwalin uses direct Elena links, .ics calendar import, Class Codes, and Alin AI."
-                )}
-              </p>
-            </div>
-            <div>
-              <p className="font-semibold text-slate-900 dark:text-zinc-50">
-                {t("Di mana data saya disimpan?", "Where is my data stored?")}
-              </p>
-              <p className={`mt-1 text-xs ${muted}`}>
-                {t(
-                  "Pada versi MVP Pameran ini, seluruh data tersimpan lokal di perangkat Anda (localStorage).",
-                  "In this Exhibition MVP version, all data is stored locally on your device (localStorage)."
-                )}
-              </p>
-            </div>
-          </div>
-        </BottomSheet>
-
-        <BottomSheet
-          open={showFeedbackModal}
-          onClose={() => setShowFeedbackModal(false)}
-          title={t("Beri Masukan", "Send Feedback")}
-          badge={t("Pameran Jadwalin", "Jadwalin Exhibition")}
-        >
-          {feedbackSent ? (
-            <div className="py-4 text-center space-y-2">
-              <p className={`text-sm font-bold ${accent}`}>
-                {t("Terima kasih atas masukanmu!", "Thank you for your feedback!")}
-              </p>
-              <p className={`text-xs ${muted}`}>
-                {t(
-                  `Masukanmu sudah tersimpan (${feedbacks.length} masukan tercatat di perangkat ini).`,
-                  `Your feedback has been saved (${feedbacks.length} feedback item(s) recorded on this device).`
-                )}
-              </p>
-            </div>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (feedbackText.trim()) {
-                  submitFeedback(feedbackText);
-                  setFeedbackSent(true);
-                }
-              }}
-              className="space-y-3"
-            >
-              <textarea
-                rows={4}
-                required
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder={t(
-                  "Tulis kesan atau saran fitur untuk Jadwalin...",
-                  "Write your feedback or feature suggestions for Jadwalin..."
-                )}
-                className="w-full rounded-xl bg-slate-100 p-3.5 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
-              />
-              <button
-                type="submit"
-                className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
-              >
-                {t("Kirim Masukan", "Submit Feedback")}
-              </button>
-            </form>
-          )}
-        </BottomSheet>
 
         <BottomSheet
           open={showResetModal}
@@ -1062,6 +1076,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           <button
             type="button"
             onClick={() => {
+              setEmailMsg(null);
               setPassMsg(null);
               setSubView("account");
             }}
@@ -1350,149 +1365,6 @@ function EditProfileModal({
           {tr(language, "Simpan Perubahan", "Save Changes")}
         </button>
       </form>
-    </BottomSheet>
-  );
-}
-
-function PrivacyPolicyModal({
-  open,
-  onClose,
-  language,
-}: {
-  open: boolean;
-  onClose: () => void;
-  language: Language;
-}) {
-  return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title={tr(language, "Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
-      badge="UU PDP No. 27/2022 · UU ITE · PP PSTE"
-    >
-      <div className="max-h-72 overflow-y-auto pr-1 space-y-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-        {language === "en" ? (
-          <>
-            <p>
-              <strong>1. Legal Compliance:</strong> Jadwalin is designed with
-              reference to Indonesian Personal Data Protection Law (
-              <strong>UU PDP No. 27/2022</strong>), Electronic Information Law (
-              <strong>UU ITE</strong>), and <strong>PP No. 71/2019</strong>.
-            </p>
-            <p>
-              <strong>2. Data Minimization &amp; Local Storage:</strong> In this
-              Exhibition PWA version, profile, schedule, task, and class data are
-              stored locally in your browser (<code>localStorage</code>). Jadwalin
-              never asks for your campus LMS password.
-            </p>
-            <p>
-              <strong>3. Third-Party Links &amp; AI:</strong> &ldquo;Open in
-              Elena&rdquo; links directly to your official LMS. Alin AI only
-              processes messages or images you explicitly send.
-            </p>
-            <p>
-              <strong>4. User Rights:</strong> You can update or delete all local
-              data at any time via <em>Edit Profile</em> and{" "}
-              <em>Settings &gt; Clear Cache</em>.
-            </p>
-          </>
-        ) : (
-          <>
-            <p>
-              <strong>1. Dasar Hukum &amp; Kepatuhan:</strong> Jadwalin dirancang
-              dengan mengacu pada ketentuan{" "}
-              <strong>
-                UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)
-              </strong>
-              ,{" "}
-              <strong>UU Informasi dan Transaksi Elektronik (UU ITE)</strong>, serta{" "}
-              <strong>PP No. 71 Tahun 2019 (PP PSTE)</strong>.
-            </p>
-            <p>
-              <strong>2. Minimisasi Data &amp; Penyimpanan Lokal:</strong> Pada
-              versi PWA Pameran ini, data profil, jadwal kuliah, tugas, dan kode
-              kelas disimpan secara lokal di browser perangkat Anda (
-              <code>localStorage</code>). Jadwalin tidak menyimpan kredensial akun
-              LMS kampus (Elena) Anda dan tidak melakukan <em>scraping</em> ilegal.
-            </p>
-            <p>
-              <strong>3. Integrasi Pihak Ketiga:</strong> Tautan &ldquo;Buka di
-              Elena&rdquo; mengarahkan langsung ke situs resmi LMS kampus. Fitur
-              Alin AI hanya memproses teks/gambar yang Anda kirimkan secara eksplisit
-              untuk membantu ekstraksi jadwal dan tugas.
-            </p>
-            <p>
-              <strong>4. Hak Subjek Data:</strong> Anda berhak mengakses,
-              memperbarui, dan menghapus seluruh data lokal Anda kapan saja melalui
-              menu <em>Edit Profil</em> dan <em>Pengaturan &gt; Hapus Cache</em>.
-            </p>
-          </>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onClose}
-        className="mt-4 h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
-      >
-        {tr(language, "Mengerti", "Got it")}
-      </button>
-    </BottomSheet>
-  );
-}
-
-function AboutModal({
-  open,
-  onClose,
-  language,
-}: {
-  open: boolean;
-  onClose: () => void;
-  language: Language;
-}) {
-  return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title={tr(language, "Tentang Jadwalin", "About Jadwalin")}
-      badge="v1.0.0 · Exhibition PWA MVP"
-    >
-      <div className="space-y-2.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-        {language === "en" ? (
-          <>
-            <p>
-              <strong>Jadwalin</strong> is a{" "}
-              <em>Personal Academic Management System</em> Progressive Web App
-              built around <strong>Collect, Organize, Remind</strong>.
-            </p>
-            <p>
-              It helps students unify class schedules, task deadlines, Class Code
-              sync, customizable WhatsApp reminders, and instant AI note-taking
-              with <strong>Alin AI</strong>.
-            </p>
-          </>
-        ) : (
-          <>
-            <p>
-              <strong>Jadwalin</strong> adalah{" "}
-              <em>Personal Academic Management System</em> berbasis Progressive Web
-              App (PWA) dengan prinsip inti{" "}
-              <strong>Collect, Organize, Remind</strong>.
-            </p>
-            <p>
-              Membantu mahasiswa menyatukan jadwal kuliah, deadline tugas, sinkronisasi
-              Kode Kelas, pengingat WhatsApp, serta pencatatan instan bersama{" "}
-              <strong>Alin AI</strong>.
-            </p>
-          </>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onClose}
-        className="mt-4 h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
-      >
-        {tr(language, "Tutup", "Close")}
-      </button>
     </BottomSheet>
   );
 }

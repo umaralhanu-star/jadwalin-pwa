@@ -46,12 +46,17 @@ export interface TaskItem {
   createdAt?: string;
 }
 
+export type FeedbackCategory = "feature" | "bug" | "ui" | "other";
+
 export interface FeedbackEntry {
   id: string;
   userId: string;
   userName: string;
   userEmail: string;
   message: string;
+  rating?: number;
+  category?: FeedbackCategory;
+  attachmentName?: string;
   createdAt: string;
 }
 

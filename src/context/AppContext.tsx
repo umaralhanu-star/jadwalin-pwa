@@ -10,6 +10,7 @@ import {
   ClassAnnouncement,
   ClassRoom,
   DayName,
+  FeedbackCategory,
   FeedbackEntry,
   Language,
   ScheduleItem,
@@ -102,10 +103,23 @@ interface AppContextValue {
     oldPassword: string,
     newPassword: string
   ) => { ok: boolean; error?: string };
+  changeEmail: (
+    newEmail: string,
+    currentPassword?: string
+  ) => { ok: boolean; error?: string };
   resetCurrentUserData: () => void;
   deleteCurrentAccount: () => { ok: boolean; error?: string };
   feedbacks: FeedbackEntry[];
-  submitFeedback: (message: string) => void;
+  submitFeedback: (
+    input:
+      | string
+      | {
+          message: string;
+          rating?: number;
+          category?: FeedbackCategory;
+          attachmentName?: string;
+        }
+  ) => void;
 
   // Tahap 3 Kelas & Kelompok helpers
   classRegistry: Record<string, SharedClassRecord>;
@@ -738,9 +752,103 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [currentUser, language]
   );
 
+  const changeEmail = useCallback(
+    (newEmail: string, currentPassword?: string) => {
+      if (!currentUser) {
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
+      }
+      if (currentUser.id === DEMO_USER_ID) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Email akun Demo Pameran tidak dapat diubah agar kredensial demo tetap konsisten.",
+            "The Exhibition Demo Account email cannot be changed to keep demo login consistent."
+          ),
+        };
+      }
+      const normalized = normalizeEmail(newEmail);
+      if (!normalized || !normalized.includes("@") || !normalized.includes(".")) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Format email baru belum valid.",
+            "Please enter a valid email address."
+          ),
+        };
+      }
+      if (normalized === normalizeEmail(currentUser.email)) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Email baru sama dengan email saat ini.",
+            "The new email is the same as your current email."
+          ),
+        };
+      }
+      if (
+        users.some(
+          (u) =>
+            u.id !== currentUser.id && normalizeEmail(u.email) === normalized
+        )
+      ) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Email tersebut sudah digunakan oleh akun lain.",
+            "That email is already registered to another account."
+          ),
+        };
+      }
+      if (
+        currentUser.authProvider === "email" &&
+        currentUser.passwordHash !== hashPasswordLocal(currentPassword || "")
+      ) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Kata sandi saat ini belum sesuai.",
+            "Current password does not match."
+          ),
+        };
+      }
+
+      const updated: UserAccount = {
+        ...currentUser,
+        email: normalized,
+      };
+      setCurrentUser(updated);
+      setUsers((prev) => {
+        const next = prev.map((u) => (u.id === updated.id ? updated : u));
+        safeWriteJSON(STORAGE_KEYS.USERS, next);
+        return next;
+      });
+      return { ok: true };
+    },
+    [currentUser, users, language]
+  );
+
   const submitFeedback = useCallback(
-    (message: string) => {
-      const trimmed = message.trim();
+    (
+      input:
+        | string
+        | {
+            message: string;
+            rating?: number;
+            category?: FeedbackCategory;
+            attachmentName?: string;
+          }
+    ) => {
+      const normalized =
+        typeof input === "string" ? { message: input } : input;
+      const trimmed = normalized.message.trim();
       if (!trimmed) return;
       const entry: FeedbackEntry = {
         id: `fb_${Date.now().toString(36)}`,
@@ -748,6 +856,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         userName: currentUser?.name || "Mahasiswa",
         userEmail: currentUser?.email || "-",
         message: trimmed,
+        rating: normalized.rating,
+        category: normalized.category,
+        attachmentName: normalized.attachmentName,
         createdAt: new Date().toISOString(),
       };
       setFeedbacks((prev) => {
@@ -2260,6 +2371,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         importFromIcs,
         updateCurrentUserProfile,
         changePassword,
+        changeEmail,
         resetCurrentUserData,
         deleteCurrentAccount,
         feedbacks,

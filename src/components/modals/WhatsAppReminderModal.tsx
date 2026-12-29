@@ -93,13 +93,7 @@ export function WhatsAppReminderModal({
       waReminderEnabled: enabled && waNumber.trim().length >= 9,
       waReminderLeadTime: leadTime,
     });
-    setSimToast(
-      tr(
-        language,
-        `Pengaturan WhatsApp Reminder (${leadShort}) tersimpan!`,
-        `WhatsApp Reminder settings (${leadDesc}) saved!`
-      )
-    );
+    onClose();
   };
 
   const handleSimulateTest = () => {
