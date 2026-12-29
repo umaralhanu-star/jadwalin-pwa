@@ -7,7 +7,7 @@ import {
 } from "@/types/jadwalin";
 import { getDayShortLabel } from "@/lib/i18n";
 
-export const WEEKDAYS: DayName[] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"];
+export const WEEKDAYS: DayName[] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
 export const DAY_SHORT: Record<DayName, string> = {
   Senin: "Sen",
@@ -15,25 +15,9 @@ export const DAY_SHORT: Record<DayName, string> = {
   Rabu: "Rab",
   Kamis: "Kam",
   Jumat: "Jum",
+  Sabtu: "Sab",
+  Minggu: "Min",
 };
-
-/**
- * Returns today's weekday name on Mon-Fri, or null on Saturday/Sunday.
- */
-export function getRealTodayDayName(now: Date = new Date()): DayName | null {
-  const jsDay = now.getDay(); // 0=Sun, 1=Mon...6=Sat
-  if (jsDay >= 1 && jsDay <= 5) {
-    return WEEKDAYS[jsDay - 1];
-  }
-  return null;
-}
-
-/**
- * Returns today's weekday name for default day selectors (falls back to Senin on weekends).
- */
-export function getTodayDayName(now: Date = new Date()): DayName {
-  return getRealTodayDayName(now) ?? "Senin";
-}
 
 /**
  * Converts a Date or ISO string into local YYYY-MM-DDTHH:mm for <input type="datetime-local">.
@@ -70,7 +54,7 @@ export function getCurrentWeekDates(
   date: Date;
 }[] {
   const jsDay = now.getDay();
-  const diffToMonday = jsDay === 0 ? 1 : 1 - jsDay;
+  const diffToMonday = -((jsDay + 6) % 7);
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   monday.setDate(monday.getDate() + diffToMonday);
 
@@ -144,7 +128,7 @@ export function formatDeadlineRelative(
       ? formatClockTime(`${hh}:${mm}`, "12h")
       : `${hh}.${mm} WIB`;
 
-  if (diffDays < 0) {
+  if (d.getTime() < now.getTime()) {
     return {
       label: lang === "en" ? "Overdue" : "Terlewat",
       timeText,

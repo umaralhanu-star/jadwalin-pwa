@@ -18,6 +18,8 @@ export function getDayLabel(day: DayName, lang: Language): string {
       return "Wednesday";
     case "Kamis":
       return "Thursday";
+    case "Sabtu": return "Saturday";
+    case "Minggu": return "Sunday";
     case "Jumat":
       return "Friday";
   }
@@ -34,6 +36,8 @@ export function getDayShortLabel(day: DayName, lang: Language): string {
         return "Rab";
       case "Kamis":
         return "Kam";
+      case "Sabtu": return "Sab";
+      case "Minggu": return "Min";
       case "Jumat":
         return "Jum";
     }
@@ -47,6 +51,8 @@ export function getDayShortLabel(day: DayName, lang: Language): string {
       return "Wed";
     case "Kamis":
       return "Thu";
+    case "Sabtu": return "Sat";
+    case "Minggu": return "Sun";
     case "Jumat":
       return "Fri";
   }

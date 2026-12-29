@@ -1,24 +1,16 @@
-import { DayName, ScheduleItem, TaskItem } from "@/types/jadwalin";
+import { dayName, localDate, shift } from "./schedule";
+import { AcademicEvent, ScheduleItem, TaskItem } from "@/types/jadwalin";
 
 export interface ParsedIcsResult {
+  events: Omit<AcademicEvent, "id">[];
   schedules: Omit<ScheduleItem, "id">[];
   tasks: Omit<TaskItem, "id">[];
 }
 
-const JS_DAY_TO_ID: Record<number, DayName> = {
-  1: "Senin",
-  2: "Selasa",
-  3: "Rabu",
-  4: "Kamis",
-  5: "Jumat",
-};
-
 function parseIcsDate(raw: string): Date | null {
   const cleaned = raw.trim().replace(/^.*:/, "");
   // Format: YYYYMMDDTHHMMSSZ or YYYYMMDDTHHMMSS or YYYYMMDD
-  const match = cleaned.match(
-    /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/
-  );
+  const match = cleaned.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
   if (!match) return null;
 
   const year = Number(match[1]);
@@ -42,9 +34,10 @@ function formatTimeHHMM(date: Date): string {
 /**
  * Pure client-side RFC 5545 .ics parser for Jadwalin MVP.
  * Events containing "tugas", "deadline", "quiz", or "assignment" are classified as Tasks;
- * other weekday events are classified as Schedules.
+ * all-day entries become academic events. Only weekly rules repeat.
  */
 export function parseIcsContent(icsText: string): ParsedIcsResult {
+  const events: ParsedIcsResult["events"] = [];
   const schedules: Omit<ScheduleItem, "id">[] = [];
   const tasks: Omit<TaskItem, "id">[] = [];
 
@@ -56,7 +49,12 @@ export function parseIcsContent(icsText: string): ParsedIcsResult {
     const getField = (name: string): string => {
       const rx = new RegExp(`^${name}(?:;[^:]*)?:(.*)$`, "im");
       const m = block.match(rx);
-      return m ? m[1].replace(/\\n/g, " ").replace(/\\,/g, ",").trim() : "";
+      return m
+        ? m[1]
+            .replace(/\\n/gi, name === "DESCRIPTION" ? "\n" : " ")
+            .replace(/\\,/g, ",")
+            .trim()
+        : "";
     };
 
     const summary = getField("SUMMARY");
@@ -69,10 +67,28 @@ export function parseIcsContent(icsText: string): ParsedIcsResult {
     const startDate = parseIcsDate(dtStartRaw);
     if (!startDate) continue;
     const endDate =
-      (dtEndRaw ? parseIcsDate(dtEndRaw) : null) ||
-      new Date(startDate.getTime() + 90 * 60 * 1000);
+      (dtEndRaw ? parseIcsDate(dtEndRaw) : null) || new Date(startDate.getTime() + 90 * 60 * 1000);
 
     const lower = `${summary} ${description}`.toLowerCase();
+    const date = localDate(startDate);
+    const exam = /\bsusulan\b/i.test(summary)
+      ? "Susulan"
+      : /\bUAS\b/i.test(summary)
+        ? "UAS"
+        : /\bUTS\b/i.test(summary)
+          ? "UTS"
+          : undefined;
+    if (/^\d{8}$/.test(dtStartRaw)) {
+      const end = localDate(endDate);
+      events.push({
+        title: summary,
+        startDate: date,
+        endDate: end > date ? shift(end, -1) : date,
+        category: exam ? "exam" : /libur/i.test(summary) ? "holiday" : "academic",
+        notes: description,
+      });
+      continue;
+    }
     const isTask =
       lower.includes("tugas") ||
       lower.includes("deadline") ||
@@ -82,31 +98,46 @@ export function parseIcsContent(icsText: string): ParsedIcsResult {
       lower.includes("makalah") ||
       lower.includes("laporan");
 
-    if (isTask) {
+    if (!exam && isTask && !/tugas akhir/i.test(summary)) {
       tasks.push({
         title: summary,
         course: location || "Mata Kuliah Umum",
         deadline: startDate.toISOString(),
         status: "belum_mulai",
         elenaUrl: "https://elena.nurulfikri.ac.id",
-        notes: description || "Diimpor dari kalender .ics",
+        description: description || undefined,
       });
     } else {
-      const dayName: DayName = JS_DAY_TO_ID[startDate.getDay()] || "Senin";
+      if (localDate(endDate) !== date || endDate <= startDate) continue;
+      const rule = getField("RRULE");
+      const weekly = !exam && /FREQ=WEEKLY\b/i.test(rule) && !/INTERVAL=(?!1\b)/i.test(rule);
+      const until = parseIcsDate(rule.match(/UNTIL=([^;]+)/i)?.[1] || "");
+      const count = Number(rule.match(/COUNT=(\d+)/i)?.[1]);
       schedules.push({
-        day: dayName,
+        day: dayName(date),
+        exam,
+        notes: description,
+        classCode: summary.match(/\b\d[A-Z]{2}\d{2}\b/i)?.[0],
+        ...(weekly
+          ? {
+              from: date,
+              until: until ? localDate(until) : count ? shift(date, 7 * (count - 1)) : undefined,
+            }
+          : { date }),
         course: summary,
         startTime: formatTimeHHMM(startDate),
         endTime: formatTimeHHMM(endDate),
         room: location || "Ruang Kuliah",
-        type: lower.includes("praktikum") || lower.includes("lab")
-          ? "Praktikum"
-          : "Kuliah",
+        type: exam
+          ? "Kegiatan"
+          : lower.includes("praktikum") || lower.includes("lab")
+            ? "Praktikum"
+            : "Kuliah",
       });
     }
   }
 
-  return { schedules, tasks };
+  return { schedules, tasks, events };
 }
 
 function toIcsDateStamp(d: Date, hh: number, mm: number): string {

@@ -22,6 +22,7 @@ import {
   Settings,
   Shield,
   Sun,
+  Snowflake,
   Trash2,
   User,
   Users,
@@ -29,7 +30,7 @@ import {
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useBackHandler } from "@/lib/backNavigation";
-import { getRealTodayDayName } from "@/lib/dateUtils";
+import { daily, localDate } from "@/lib/schedule";
 import { getWaLeadTimeShort, tr } from "@/lib/i18n";
 import { Language } from "@/types/jadwalin";
 
@@ -72,6 +73,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     academicData,
     theme,
     setThemeMode,
+    snowMode,
+    setSnowMode,
     timeFormat,
     setTimeFormat,
     language,
@@ -119,7 +122,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  const todayName = getRealTodayDayName();
+  const todayName = localDate();
   const initial = (currentUser?.name || "J").charAt(0).toUpperCase();
 
   const stats = useMemo(() => {
@@ -127,9 +130,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     const active = academicData.tasks.filter(
       (t) => t.status !== "selesai"
     ).length;
-    const todayClasses = todayName
-      ? academicData.schedules.filter((s) => s.day === todayName).length
-      : 0;
+    const todayClasses = daily(academicData, todayName).classes.length;
     return { done, active, todayClasses };
   }, [academicData, todayName]);
 
@@ -485,6 +486,28 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                   {tr(language, "Gelap", "Dark")}
                 </button>
               </div>
+            </div>
+
+            <div className="px-4 py-3.5">
+              <div className="flex items-center gap-3 text-sm font-semibold">
+                <Snowflake className="size-4 text-teal-brand dark:text-teal-400" />
+                {tr(language, "Efek salju di Beranda", "Home snowfall")}
+              </div>
+              <div className="mt-3 flex rounded-xl bg-slate-100 p-1 dark:bg-zinc-900" role="group"
+                aria-label={tr(language, "Efek salju", "Snowfall")}>
+                {(["auto", "always", "off"] as const).map(mode => (
+                  <button key={mode} aria-pressed={snowMode === mode} onClick={() => setSnowMode(mode)}
+                    className={`min-h-10 flex-1 cursor-pointer rounded-lg px-1 text-xs font-semibold ${snowMode === mode
+                      ? "bg-teal-brand text-white" : "text-slate-600 dark:text-zinc-300"}`}>
+                    {mode === "auto" ? tr(language, "Otomatis", "Auto")
+                      : mode === "always" ? tr(language, "Selalu aktif", "Always on")
+                      : tr(language, "Nonaktif", "Off")}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+                {tr(language, "Otomatis setiap 1 Desember–10 Januari. Animasi mengikuti pengaturan kurangi gerakan di perangkat.", "Automatic from December 1 to January 10. Respects your device’s reduced motion setting.")}
+              </p>
             </div>
 
             <div className="px-4 py-3.5 flex items-center justify-between text-sm">

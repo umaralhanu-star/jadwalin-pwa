@@ -1,0 +1,211 @@
+{
+  "institution": "Sekolah Tinggi Teknologi Terpadu Nurul Fikri",
+  "period": "2026-1 Ganjil",
+  "source": "https://siska.nurulfikri.ac.id/siakad/view_kalender",
+  "allDay": true,
+  "endDateInclusive": true,
+  "events": [
+    {
+      "id": "sttnf-2026-1-01",
+      "title": "Pengisian KRS Semester Ganjil",
+      "startDate": "2026-08-31",
+      "endDate": "2026-09-04",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-02",
+      "title": "Bimbingan Akademik (PA) 1",
+      "startDate": "2026-08-31",
+      "endDate": "2026-09-04",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-03",
+      "title": "Orientasi Akademik Mahasiswa Baru",
+      "startDate": "2026-09-07",
+      "endDate": "2026-09-11",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-04",
+      "title": "Sosialisasi Topik Tugas Akhir",
+      "startDate": "2026-09-11",
+      "endDate": "2026-09-11",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-05",
+      "title": "Pengajuan Cuti Kuliah",
+      "startDate": "2026-09-01",
+      "endDate": "2026-09-25",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-06",
+      "title": "Kuliah Perdana Semester Ganjil",
+      "startDate": "2026-09-14",
+      "endDate": "2026-09-14",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-07",
+      "title": "Perkuliahan Pekan Ke-1 s.d Ke-7",
+      "startDate": "2026-09-14",
+      "endDate": "2026-10-31",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-08",
+      "title": "Pengajuan Judul dan Topik Tugas Akhir",
+      "startDate": "2026-09-14",
+      "endDate": "2026-09-18",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-09",
+      "title": "Pengumuman Dosen Pembimbing Tugas Akhir",
+      "startDate": "2026-09-23",
+      "endDate": "2026-09-23",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-10",
+      "title": "Kuliah Umum",
+      "startDate": "2026-10-06",
+      "endDate": "2026-10-06",
+      "sourcePage": 1
+    },
+    {
+      "id": "sttnf-2026-1-11",
+      "title": "Pendaftaran Ujian Tugas Akhir",
+      "startDate": "2026-10-26",
+      "endDate": "2026-10-28",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-12",
+      "title": "Verifikasi dan Validasi Pendaftaran Ujian Tugas Akhir",
+      "startDate": "2026-10-29",
+      "endDate": "2026-10-30",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-13",
+      "title": "Bimbingan Akademik (PA) 2",
+      "startDate": "2026-10-26",
+      "endDate": "2026-10-30",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-14",
+      "title": "Pelaksanaan UTS dan Ujian Tugas Akhir",
+      "startDate": "2026-11-02",
+      "endDate": "2026-11-07",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-15",
+      "title": "Perkuliahan Pekan ke-8 s.d ke-14",
+      "startDate": "2026-11-09",
+      "endDate": "2026-12-26",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-16",
+      "title": "Pendaftaran Ujian Tugas Akhir",
+      "startDate": "2026-12-21",
+      "endDate": "2026-12-23",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-17",
+      "title": "Verifikasi dan Validasi Pendaftaran Ujian Tugas Akhir",
+      "startDate": "2026-12-28",
+      "endDate": "2026-12-29",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-18",
+      "title": "Pelaksanaan Ujian Tugas Akhir",
+      "startDate": "2026-12-30",
+      "endDate": "2027-01-02",
+      "sourcePage": 2,
+      "originalRange": "30 Des 2027 - 2 Jan 2027",
+      "reviewNote": "Tahun mulai disesuaikan dengan tampilan bulanan SISKA Desember 2026. Perlu konfirmasi kampus."
+    },
+    {
+      "id": "sttnf-2026-1-19",
+      "title": "Bimbingan Akademik (PA) 3",
+      "startDate": "2026-12-28",
+      "endDate": "2027-01-02",
+      "sourcePage": 2,
+      "originalRange": "28 Des 2027 - 2 Jan 2027",
+      "reviewNote": "Tahun mulai disesuaikan dengan tampilan bulanan SISKA Desember 2026. Perlu konfirmasi kampus."
+    },
+    {
+      "id": "sttnf-2026-1-20",
+      "title": "Pelaksanaan UAS (Ujian Akhir Semester)",
+      "startDate": "2027-01-04",
+      "endDate": "2027-01-09",
+      "sourcePage": 2
+    },
+    {
+      "id": "sttnf-2026-1-21",
+      "title": "Pelaksanaan Sidang Tugas Akhir Ganjil",
+      "startDate": "2027-01-04",
+      "endDate": "2027-01-06",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-22",
+      "title": "Verifikasi dan Validasi Pendaftaran Sidang Tugas Akhir",
+      "startDate": "2027-01-07",
+      "endDate": "2027-01-08",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-23",
+      "title": "Pelaksanaan Sidang Tugas Akhir Ganjil",
+      "startDate": "2027-01-11",
+      "endDate": "2027-01-16",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-24",
+      "title": "Masa Revisi dan Pendaftaran Yudisium",
+      "startDate": "2027-01-11",
+      "endDate": "2027-01-23",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-25",
+      "title": "Finalisasi Penilaian Ujian",
+      "startDate": "2027-01-22",
+      "endDate": "2027-01-22",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-26",
+      "title": "Penetapan KHS Semester Ganjil",
+      "startDate": "2027-01-27",
+      "endDate": "2027-01-27",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-27",
+      "title": "Pengumuman Yudisium",
+      "startDate": "2027-01-29",
+      "endDate": "2027-01-29",
+      "sourcePage": 3
+    },
+    {
+      "id": "sttnf-2026-1-28",
+      "title": "Pekan Perkuliahan Pengganti",
+      "startDate": "2026-12-28",
+      "endDate": "2027-01-02",
+      "sourcePage": 3,
+      "originalRange": "28 Des 2027 - 2 Jan 2027",
+      "reviewNote": "Tahun mulai disesuaikan dengan tampilan bulanan SISKA Desember 2026. Perlu konfirmasi kampus."
+    }
+  ]
+}

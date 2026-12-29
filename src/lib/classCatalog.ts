@@ -47,7 +47,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           course: "Statistika",
           deadline: makeFutureIso(3, 23, 59),
           elenaUrl: "https://elena.nurulfikri.ac.id",
-          notes: "Unggah file PDF & dataset CSV ke Elena.",
+          description: "Unggah file PDF & dataset CSV ke Elena.",
           sourceClassCode: "BISDIG-26A",
         },
         {
@@ -55,7 +55,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           course: "Pengantar Bisnis & Manajemen",
           deadline: makeFutureIso(5, 20, 0),
           elenaUrl: "https://elena.nurulfikri.ac.id",
-          notes: "Presentasi kelompok 10 menit.",
+          description: "Presentasi kelompok 10 menit.",
           sourceClassCode: "BISDIG-26A",
         },
       ],
@@ -114,7 +114,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           course: "Perancangan Desain UI/UX",
           deadline: makeFutureIso(1, 20, 0),
           elenaUrl: "https://elena.nurulfikri.ac.id",
-          notes: "Sertakan link Figma dan hasil usability testing.",
+          description: "Sertakan link Figma dan hasil usability testing.",
           sourceClassCode: "UIUX-26B",
         },
         {

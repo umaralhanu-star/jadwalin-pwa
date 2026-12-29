@@ -1,0 +1,95 @@
+{
+  "source": "Screenshot SISKA STT NF, Jadwal Semester, halaman 13/13",
+  "period": "2026-1 Ganjil",
+  "timeZone": "Asia/Jakarta",
+  "exams": [
+    {
+      "id": "uas-1bd01-20270104-0900",
+      "date": "2027-01-04",
+      "startTime": "09:00",
+      "endTime": "11:30",
+      "course": "Literasi Teknologi Digital",
+      "room": "Ruang B3 - 101",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270104-1300",
+      "date": "2027-01-04",
+      "startTime": "13:00",
+      "endTime": "14:40",
+      "course": "Pembentukan Karakter",
+      "room": "Ruang B3 - 101",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270104-1500",
+      "date": "2027-01-04",
+      "startTime": "15:00",
+      "endTime": "17:00",
+      "course": "Bahasa Indonesia",
+      "room": "Ruang B3 - 101",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270105-1000",
+      "date": "2027-01-05",
+      "startTime": "10:00",
+      "endTime": "11:40",
+      "course": "Statistika",
+      "room": "Ruang A - 304",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270105-1330",
+      "date": "2027-01-05",
+      "startTime": "13:30",
+      "endTime": "16:00",
+      "course": "Pengantar Bisnis dan Manajemen",
+      "room": "Ruang A - 304",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270106-0800",
+      "date": "2027-01-06",
+      "startTime": "08:00",
+      "endTime": "09:40",
+      "course": "Pendidikan Agama",
+      "room": "Ruang A - 304",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270107-0800",
+      "date": "2027-01-07",
+      "startTime": "08:00",
+      "endTime": "10:30",
+      "course": "Ekonomi Digital",
+      "room": "Ruang A - 304",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    },
+    {
+      "id": "uas-1bd01-20270107-1300",
+      "date": "2027-01-07",
+      "startTime": "13:00",
+      "endTime": "15:30",
+      "course": "Desain UI/UX",
+      "room": "Ruang A - 304",
+      "type": "UAS",
+      "classCode": "1BD01",
+      "recurrence": "none"
+    }
+  ]
+}

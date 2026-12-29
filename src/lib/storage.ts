@@ -1,9 +1,11 @@
+import { demoExams, sttnfEvents } from "./schedule";
 import { UserAcademicData, UserAccount } from "@/types/jadwalin";
 
 export const STORAGE_KEYS = {
   USERS: "jadwalin_users",
   SESSION: "jadwalin_session",
   INTRO_SEEN: "jadwalin_intro_seen",
+  SNOW: "jadwalin_snow",
   THEME: "jadwalin_theme",
   TIME_FORMAT: "jadwalin_time_format",
   LANGUAGE: "jadwalin_language",
@@ -46,6 +48,7 @@ export const DEMO_USER_ACCOUNT: UserAccount = {
 export function createEmptyAcademicData(): UserAcademicData {
   return {
     tasks: [],
+    events: [],
     schedules: [],
     classes: [],
     groups: [],
@@ -70,6 +73,7 @@ export function createDemoAcademicData(): UserAcademicData {
       {
         id: "tsk_demo_1",
         title: "Checkpoint MVP",
+        description: "Buat prototipe aplikasi mobile di Figma dengan minimal 5 layar yang saling terhubung.\n\nKumpulkan tautan prototipe dan dokumentasi PDF di Elena.",
         course: "Perancangan Desain UI/UX",
         deadline: todayEvening.toISOString(),
         status: "belum_mulai",
@@ -102,7 +106,9 @@ export function createDemoAcademicData(): UserAcademicData {
         elenaUrl: "https://elena.nurulfikri.ac.id",
       },
     ],
+    events: sttnfEvents,
     schedules: [
+      ...demoExams,
       {
         id: "sch_demo_1",
         day: "Senin",

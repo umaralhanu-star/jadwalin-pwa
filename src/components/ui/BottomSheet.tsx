@@ -4,6 +4,7 @@ import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useBackHandler } from "@/lib/backNavigation";
+import { useApp } from "@/context/AppContext";
 
 interface BottomSheetProps {
   open: boolean;
@@ -21,6 +22,7 @@ export function BottomSheet({
   children,
 }: BottomSheetProps) {
   useBackHandler(open, onClose, 100);
+  const { language } = useApp();
 
   return (
     <AnimatePresence>
@@ -42,7 +44,7 @@ export function BottomSheet({
           >
             <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-slate-200 dark:bg-zinc-700 shrink-0" />
             <div className="flex items-start justify-between gap-2 mb-4 shrink-0">
-              <div>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 {badge && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6] mb-0.5">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#14B8A6]" />
@@ -56,7 +58,7 @@ export function BottomSheet({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup"
+                aria-label={language === "en" ? "Close" : "Tutup"}
                 className="h-8 w-8 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />

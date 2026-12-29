@@ -2,25 +2,26 @@
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  Bell,
-  Calendar,
-  CheckCheck,
-  ChevronLeft,
-  Clock,
-  Megaphone,
-} from "lucide-react";
+import { Bell, Calendar, CheckCheck, ChevronLeft, Clock, Megaphone } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
+import { formatClockTime, formatDeadlineRelative } from "@/lib/dateUtils";
 import {
-  formatClockTime,
-  formatDeadlineRelative,
-  getRealTodayDayName,
-} from "@/lib/dateUtils";
-import { getDayLabel, tr } from "@/lib/i18n";
+  type ScheduleView,
+  reminderDate,
+  byDate,
+  byStart,
+  daily,
+  displayDate,
+  localDate,
+  shift,
+} from "@/lib/schedule";
+import { tr } from "@/lib/i18n";
 import { Language } from "@/types/jadwalin";
 
 interface NotificationsScreenProps {
+  onSchedule: (view: ScheduleView, date: string) => void;
+  onOpenTask: (id: string) => void;
   open: boolean;
   onClose: () => void;
 }
@@ -29,6 +30,8 @@ type NotifCategory = "all" | "deadline" | "jadwal" | "kelas";
 
 interface NotifItem {
   id: string;
+  taskId?: string;
+  schedule?: { view: ScheduleView; date: string };
   category: "deadline" | "jadwal" | "kelas";
   title: string;
   subtitle: string;
@@ -48,10 +51,7 @@ function formatTimeAgo(iso: string, lang: Language): string {
   return lang === "en" ? `${days}d ago` : `${days} hari lalu`;
 }
 
-export function NotificationsScreen({
-  open,
-  onClose,
-}: NotificationsScreenProps) {
+export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: NotificationsScreenProps) {
   useBackHandler(open, onClose, 100);
   const {
     academicData,
@@ -64,7 +64,7 @@ export function NotificationsScreen({
   } = useApp();
 
   const [filter, setFilter] = useState<NotifCategory>("all");
-  const todayName = getRealTodayDayName();
+  const todayName = localDate();
 
   const items = useMemo<NotifItem[]>(() => {
     const list: NotifItem[] = [];
@@ -86,14 +86,12 @@ export function NotificationsScreen({
     // 2. Upcoming / Urgent Deadlines
     const activeTasks = academicData.tasks
       .filter((t) => t.status !== "selesai")
-      .sort(
-        (a, b) =>
-          new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
-      );
+      .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
     for (const t of activeTasks) {
       const dl = formatDeadlineRelative(t.deadline, timeFormat, language);
       list.push({
         id: `dl_${t.id}`,
+        taskId: t.id,
         category: "deadline",
         title: t.title,
         subtitle: `${t.course} · ${tr(language, "Deadline", "Due")} ${dl.label}, ${dl.timeText}`,
@@ -105,23 +103,42 @@ export function NotificationsScreen({
       });
     }
 
-    // 3. Today's Schedule Reminders (only on Mon-Fri)
-    const todaySchedules = todayName
-      ? academicData.schedules.filter((s) => s.day === todayName)
-      : [];
+    const horizon = shift(todayName, 7);
+    const todaySchedules = [
+      ...daily(academicData, todayName).visible,
+      ...academicData.schedules
+        .filter((s) => s.exam && s.date && s.date > todayName && s.date <= horizon)
+        .sort(byDate),
+    ];
     for (const s of todaySchedules) {
       const startLabel = formatClockTime(s.startTime, timeFormat);
       const endLabel = formatClockTime(s.endTime, timeFormat);
       list.push({
         id: `sch_${s.id}`,
         category: "jadwal",
-        title: s.course,
+        createdAt: s.exam && s.date ? reminderDate(s.date, todayName) : undefined,
+        schedule: { view: s.exam ? "exams" : "classes", date: s.date || todayName },
+        title: s.exam ? s.exam + " · " + s.course : s.course,
         subtitle: `${s.room} · ${startLabel} – ${endLabel}${timeFormat === "24h" ? " WIB" : ""}`,
-        meta: `${tr(language, "Jadwal", "Schedule")} ${getDayLabel(todayName!, language)}`,
+        meta: `${tr(language, "Jadwal", "Schedule")} ${displayDate(s.date || todayName, language)}`,
         badge: startLabel,
       });
     }
 
+    for (const e of academicData.events
+      .filter((e) => e.startDate >= todayName && e.startDate <= horizon)
+      .sort(byStart)) {
+      list.push({
+        id: e.id,
+        category: "jadwal",
+        createdAt: reminderDate(e.startDate, todayName),
+        schedule: { view: "academic", date: e.startDate },
+        title: e.title + (e.reviewNote ? tr(language, " · Perlu konfirmasi", " · Unconfirmed") : ""),
+        subtitle: displayDate(e.startDate, language) + " – " + displayDate(e.endDate, language),
+        meta: tr(language, "Akademik", "Academic"),
+        badge: displayDate(e.startDate, language),
+      });
+    }
     return list;
   }, [academicData, myClassAnnouncements, todayName, timeFormat, language]);
 
@@ -183,9 +200,7 @@ export function NotificationsScreen({
               ).map((tab) => {
                 const active = filter === tab.id;
                 const count =
-                  tab.id === "all"
-                    ? items.length
-                    : items.filter((i) => i.category === tab.id).length;
+                  tab.id === "all" ? items.length : items.filter((i) => i.category === tab.id).length;
                 return (
                   <button
                     key={tab.id}
@@ -218,7 +233,7 @@ export function NotificationsScreen({
                   {tr(
                     language,
                     "Pengumuman dari Admin Kelas, pengingat jadwal, dan deadline tugas akan muncul di sini.",
-                    "Class admin announcements, schedule reminders, and task deadlines will appear here."
+                    "Class admin announcements, schedule reminders, and task deadlines will appear here.",
                   )}
                 </p>
               </div>
@@ -226,14 +241,19 @@ export function NotificationsScreen({
               filtered.map((item) => {
                 const isUnread =
                   !notifsLastReadAt ||
-                  (item.createdAt &&
-                    new Date(item.createdAt) > new Date(notifsLastReadAt));
+                  (item.createdAt && new Date(item.createdAt) > new Date(notifsLastReadAt));
 
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => handleTapItem(item.category)}
+                    onClick={() => {
+                      if (item.taskId) onOpenTask(item.taskId);
+                      else if (item.schedule) {
+                        onClose();
+                        onSchedule(item.schedule.view, item.schedule.date);
+                      } else handleTapItem(item.category);
+                    }}
                     className="w-full text-left rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 p-3.5 flex items-start gap-3 transition-colors cursor-pointer"
                   >
                     <div
@@ -241,8 +261,8 @@ export function NotificationsScreen({
                         item.category === "kelas"
                           ? "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
                           : item.category === "deadline"
-                          ? "bg-red-500/10 text-red-600 dark:text-red-400"
-                          : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
+                            ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                            : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
                       }`}
                     >
                       {item.category === "kelas" ? (
@@ -275,9 +295,7 @@ export function NotificationsScreen({
                         {item.subtitle}
                       </p>
                       <div className="mt-2 flex items-center gap-2 text-[10px] font-medium text-slate-400 dark:text-zinc-500">
-                        {isUnread && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#14B8A6]" />
-                        )}
+                        {isUnread && <span className="h-1.5 w-1.5 rounded-full bg-[#14B8A6]" />}
                         <span>{item.meta}</span>
                       </div>
                     </div>

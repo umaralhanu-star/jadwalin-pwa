@@ -14,9 +14,11 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
-import { toLocalDatetimeInput, WEEKDAYS } from "@/lib/dateUtils";
-import { getDayLabel, tr } from "@/lib/i18n";
-import { DayName, ScheduleItem } from "@/types/jadwalin";
+import { localDate } from "@/lib/schedule";
+import { ScheduleReview, type ScheduleDraft } from "../schedule/ScheduleReview";
+import { toLocalDatetimeInput } from "@/lib/dateUtils";
+import { tr } from "@/lib/i18n";
+
 
 interface AlinModalProps {
   open: boolean;
@@ -27,17 +29,8 @@ interface ExtractedTaskDraft {
   title: string;
   course: string;
   deadline: string;
-  notes: string;
+  description: string;
   elenaUrl: string;
-}
-
-interface ExtractedScheduleDraft {
-  day: DayName;
-  course: string;
-  startTime: string;
-  endTime: string;
-  room: string;
-  type: ScheduleItem["type"];
 }
 
 interface ChatMessage {
@@ -46,7 +39,7 @@ interface ChatMessage {
   text: string;
   imagePreview?: string;
   taskDraft?: ExtractedTaskDraft;
-  scheduleDrafts?: ExtractedScheduleDraft[];
+  scheduleDrafts?: ScheduleDraft[];
   savedLabel?: string;
 }
 
@@ -114,7 +107,7 @@ function compressImageForAlin(
 
 export function AlinModal({ open, onClose }: AlinModalProps) {
   useBackHandler(open, onClose, 100);
-  const { currentUser, academicData, language, addTask, addSchedule } = useApp();
+  const { currentUser, academicData, language, addTask } = useApp();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -122,10 +115,6 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
   const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [imageMime, setImageMime] = useState<string>("image/png");
   const [loading, setLoading] = useState(false);
-  const [scheduleDraftError, setScheduleDraftError] = useState<string | null>(
-    null
-  );
-
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
 
@@ -198,6 +187,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
           nowIso: new Date().toISOString(),
           language,
           history: historyPayload,
+          today: localDate(),
           context: {
             userName: currentUser?.name || "Mahasiswa",
             tasks: academicData.tasks.map((t) => ({
@@ -207,7 +197,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
               status: t.status,
             })),
             schedules: academicData.schedules.map((s) => ({
-              day: s.day,
+              day: s.day, exam:s.exam, date:s.date, classCode:s.classCode, from:s.from, until:s.until, exceptions:s.exceptions,
               course: s.course,
               startTime: s.startTime,
               endTime: s.endTime,
@@ -241,7 +231,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
           title: data.task.title || "Tugas Baru",
           course: data.task.course || "Mata Kuliah Umum",
           deadline: toLocalDatetimeInput(data.task.deadline),
-          notes: data.task.notes || "",
+          description: data.task.description || data.task.notes || "",
           elenaUrl: data.task.elenaUrl || "https://elena.nurulfikri.ac.id",
         };
       } else if (
@@ -291,7 +281,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
       deadline: new Date(draft.deadline).toISOString(),
       status: "belum_mulai",
       elenaUrl: draft.elenaUrl.trim() || "https://elena.nurulfikri.ac.id",
-      notes: draft.notes.trim() || undefined,
+      description: draft.description.trim() || undefined,
     });
     setMessages((prev) =>
       prev.map((m) =>
@@ -303,61 +293,6 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 language,
                 `Tugas "${draft.title}" tersimpan ke tab Tugas.`,
                 `Task "${draft.title}" saved to Tasks.`
-              ),
-            }
-          : m
-      )
-    );
-  };
-
-  const updateMsgScheduleDraft = (
-    msgId: string,
-    idx: number,
-    patch: Partial<ExtractedScheduleDraft>
-  ) => {
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId && m.scheduleDrafts
-          ? {
-              ...m,
-              scheduleDrafts: m.scheduleDrafts.map((s, i) =>
-                i === idx ? { ...s, ...patch } : s
-              ),
-            }
-          : m
-      )
-    );
-  };
-
-  const saveMsgSchedules = (msgId: string, drafts: ExtractedScheduleDraft[]) => {
-    const invalid = drafts.find((s) => s.endTime <= s.startTime);
-    if (invalid) {
-      setScheduleDraftError(
-        `Jam selesai "${invalid.course || "Jadwal"}" harus lebih akhir dari jam mulai.`
-      );
-      return;
-    }
-    setScheduleDraftError(null);
-    for (const s of drafts) {
-      addSchedule({
-        day: s.day,
-        course: s.course.trim() || "Mata Kuliah",
-        startTime: s.startTime,
-        endTime: s.endTime,
-        room: s.room.trim() || "Ruang Kuliah",
-        type: s.type || "Kuliah",
-      });
-    }
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId
-          ? {
-              ...m,
-              scheduleDrafts: undefined,
-              savedLabel: tr(
-                language,
-                `${drafts.length} jadwal tersimpan ke tab Jadwal.`,
-                `${drafts.length} schedule(s) saved to Schedule.`
               ),
             }
           : m
@@ -424,8 +359,8 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-400 max-w-[290px]">
                   {tr(
                     language,
-                    "Aku Alin. Kamu bisa tanya apa saja, belajar materi kuliah, cek deadline, atau kirim screenshot tugas & KRS untuk langsung kucatat.",
-                    "I'm Alin. Ask me anything, study course materials, check deadlines, or send assignment & schedule screenshots to save them automatically."
+                    "Aku Alin. Kamu bisa tanya apa saja, belajar materi kuliah, cek deadline, atau kirim screenshot tugas, jadwal ujian, KRS, atau kalender akademik untuk kamu periksa sebelum disimpan.",
+                    "I'm Alin. Ask me anything, study course materials, check deadlines, or send assignment, exam or calendar screenshots to review before saving."
                   )}
                 </p>
 
@@ -521,6 +456,14 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                               }
                               className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-zinc-900 text-xs"
                             />
+                            <textarea
+                              rows={3}
+                              value={msg.taskDraft.description}
+                              aria-label={tr(language, "Deskripsi tugas", "Task description")}
+                              placeholder={tr(language, "Deskripsi tugas", "Task description")}
+                              onChange={e => updateMsgTaskDraft(msg.id, { description: e.target.value })}
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-white/10 dark:bg-zinc-900"
+                            />
                             <button
                               type="submit"
                               className="w-full py-2.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
@@ -530,100 +473,10 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                           </form>
                         )}
 
-                        {/* Inline Editable Schedule Confirmation Card */}
-                        {msg.scheduleDrafts && msg.scheduleDrafts.length > 0 && (
-                          <div className="rounded-xl bg-white dark:bg-[#18181B] border border-[#0F766E]/40 dark:border-[#14B8A6]/40 p-3.5 space-y-2.5">
-                            <p className="text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                              {tr(language, "Konfirmasi Jadwal", "Confirm Schedule")} ({msg.scheduleDrafts.length}{" "}
-                              {tr(language, "item", "item(s)")})
-                            </p>
-                            {msg.scheduleDrafts.map((sch, idx) => (
-                              <div
-                                key={idx}
-                                className="rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-white/[0.06] p-2.5 space-y-2"
-                              >
-                                <input
-                                  type="text"
-                                  value={sch.course}
-                                  onChange={(e) =>
-                                    updateMsgScheduleDraft(msg.id, idx, {
-                                      course: e.target.value,
-                                    })
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs font-bold"
-                                />
-                                <div className="grid grid-cols-2 gap-1.5">
-                                  <select
-                                    value={sch.day}
-                                    onChange={(e) =>
-                                      updateMsgScheduleDraft(msg.id, idx, {
-                                        day: e.target.value as DayName,
-                                      })
-                                    }
-                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
-                                  >
-                                    {WEEKDAYS.map((d) => (
-                                      <option key={d} value={d}>
-                                        {getDayLabel(d, language)}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <input
-                                    type="text"
-                                    value={sch.room}
-                                    onChange={(e) =>
-                                      updateMsgScheduleDraft(msg.id, idx, {
-                                        room: e.target.value,
-                                      })
-                                    }
-                                    placeholder="Ruangan"
-                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
-                                  />
-                                </div>
-                                <div className="grid grid-cols-2 gap-1.5">
-                                  <input
-                                    type="time"
-                                    aria-label="Jam mulai"
-                                    value={sch.startTime}
-                                    onChange={(e) => {
-                                      setScheduleDraftError(null);
-                                      updateMsgScheduleDraft(msg.id, idx, {
-                                        startTime: e.target.value,
-                                      });
-                                    }}
-                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
-                                  />
-                                  <input
-                                    type="time"
-                                    aria-label="Jam selesai"
-                                    value={sch.endTime}
-                                    onChange={(e) => {
-                                      setScheduleDraftError(null);
-                                      updateMsgScheduleDraft(msg.id, idx, {
-                                        endTime: e.target.value,
-                                      });
-                                    }}
-                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                            {scheduleDraftError && (
-                              <p className="text-[11px] font-semibold text-red-500">
-                                {scheduleDraftError}
-                              </p>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                saveMsgSchedules(msg.id, msg.scheduleDrafts!)
-                              }
-                              className="w-full py-2.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
-                            >
-                              {tr(language, "Simpan ke Jadwal", "Save to Schedule")}
-                            </button>
-                          </div>
-                        )}
+                        {msg.scheduleDrafts && <ScheduleReview rows={msg.scheduleDrafts} done={n=>{
+                          setMessages(prev=>prev.map(m=>m.id===msg.id ? {...m,scheduleDrafts:undefined,
+                            savedLabel:n ? tr(language,n+" agenda disimpan.",n+" entries saved.") : tr(language,"Draf dibatalkan.","Draft discarded.")} : m));
+                        }}/>}
                       </div>
                     )}
                   </div>

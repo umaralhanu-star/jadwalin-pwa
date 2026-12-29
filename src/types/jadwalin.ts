@@ -1,5 +1,7 @@
 export type ThemeMode = "light" | "dark";
 
+export type SnowMode = "auto" | "always" | "off";
+
 export type TimeFormat = "24h" | "12h";
 
 export type Language = "id" | "en";
@@ -12,7 +14,7 @@ export type BottomTab = "home" | "tugas" | "jadwal" | "kelas" | "profil";
 
 export type TaskStatus = "belum_mulai" | "dikerjakan" | "selesai";
 
-export type DayName = "Senin" | "Selasa" | "Rabu" | "Kamis" | "Jumat";
+export type DayName = "Senin" | "Selasa" | "Rabu" | "Kamis" | "Jumat" | "Sabtu" | "Minggu";
 
 export interface UserAccount {
   id: string;
@@ -37,11 +39,34 @@ export interface TaskItem {
   deadline: string; // ISO datetime
   status: TaskStatus;
   elenaUrl?: string;
-  notes?: string;
+  description?: string;
+  notes?: string; // Private to this account.
   sourceClassCode?: string;
 }
 
+export type ExamType = "UTS" | "UAS" | "Susulan";
+export type AgendaCategory = "academic" | "exam" | "holiday" | "admin";
+export interface AcademicEvent {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string; // inclusive local date
+  category: AgendaCategory;
+  suspendClasses?: boolean;
+  notes?: string;
+  originalRange?: string;
+  reviewNote?: string;
+}
+
 export interface ScheduleItem {
+  date?: string; // absent for weekly classes
+  exam?: ExamType;
+  classCode?: string;
+  from?: string;
+  until?: string;
+  exceptions?: string[];
+  notes?: string;
+  link?: string;
   id: string;
   day: DayName;
   course: string;
@@ -83,6 +108,7 @@ export interface StudyGroup {
 }
 
 export interface UserAcademicData {
+  events: AcademicEvent[];
   tasks: TaskItem[];
   schedules: ScheduleItem[];
   classes: ClassRoom[];

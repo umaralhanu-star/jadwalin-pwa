@@ -30,7 +30,7 @@ import { ClassRoom, DayName, ScheduleItem, StudyGroup } from "@/types/jadwalin";
 
 const DEMO_CODES = ["BISDIG-26A", "UIUX-26B", "STAT-26C"];
 
-export function KelasTab() {
+export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const {
     academicData,
     classRegistry,
@@ -86,6 +86,7 @@ export function KelasTab() {
   );
   const [admTaskTitle, setAdmTaskTitle] = useState("");
   const [admTaskCourse, setAdmTaskCourse] = useState("");
+  const [admDescription, setAdmDescription] = useState("");
   const [admTaskDeadline, setAdmTaskDeadline] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 3);
@@ -167,11 +168,13 @@ export function KelasTab() {
     addClassTaskAsAdmin(selectedClass.code, {
       title: admTaskTitle.trim(),
       course: admTaskCourse.trim(),
+      description: admDescription.trim() || undefined,
       deadline: new Date(admTaskDeadline).toISOString(),
       elenaUrl: "https://elena.nurulfikri.ac.id",
     });
     setAdmTaskTitle("");
     setAdmTaskCourse("");
+    setAdmDescription("");
     setAdminMode("overview");
   };
 
@@ -703,6 +706,13 @@ export function KelasTab() {
                   onChange={(e) => setAdmTaskDeadline(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
                 />
+                <textarea
+                  rows={4} value={admDescription}
+                  onChange={event => setAdmDescription(event.target.value)}
+                  aria-label={tr(language, "Deskripsi tugas", "Task description")}
+                  placeholder={tr(language, "Instruksi untuk seluruh anggota kelas", "Instructions for all class members")}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-[#18181B]"
+                />
                 <button
                   type="submit"
                   className="w-full py-2.5 rounded-lg bg-[#0F766E] text-white text-xs font-bold cursor-pointer"
@@ -839,15 +849,15 @@ export function KelasTab() {
                 </p>
               ) : (
                 classTasks.map((t) => (
-                  <div
+                  <button type="button" onClick={() => onOpenTask(t.id)}
                     key={t.id}
-                    className="rounded-lg bg-slate-50 dark:bg-zinc-900 px-3 py-2 border border-slate-200/60 dark:border-white/[0.06] text-xs flex items-center justify-between gap-2"
+                    className="w-full cursor-pointer text-left rounded-lg bg-slate-50 dark:bg-zinc-900 px-3 py-2 border border-slate-200/60 dark:border-white/[0.06] text-xs flex items-center justify-between gap-2"
                   >
                     <span className="font-semibold truncate">{t.title}</span>
                     <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
                       {formatDeadlineRelative(t.deadline, timeFormat, language).label}
                     </span>
-                  </div>
+                  </button>
                 ))
               )}
 

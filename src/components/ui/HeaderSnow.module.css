@@ -1,0 +1,27 @@
+.snow {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, black 8%, black 76%, transparent);
+}
+
+.snow > span {
+  position: absolute;
+  height: 100%;
+  animation: fall linear infinite;
+}
+
+@keyframes fall {
+  0%   { transform: translate3d(0, -5%, 0); }
+  24%  { transform: translate3d(10px, 21%, 0); }
+  51%  { transform: translate3d(-6px, 49%, 0); }
+  77%  { transform: translate3d(8px, 76%, 0); }
+  100% { transform: translate3d(-2px, 100%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow { display: none; }
+  .snow > span { animation: none; }
+}

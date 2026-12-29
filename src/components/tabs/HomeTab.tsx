@@ -1,21 +1,27 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Bell, ExternalLink, MessageCircle, Plus, Search, Users } from "lucide-react";
+import { Bell, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { JadwalinLogo, JadwalinStar } from "@/components/brand/JadwalinLogo";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { HeaderSnow } from "@/components/ui/HeaderSnow";
+import { ScheduleDialog, Timeline } from "../schedule/Agenda";
 import {
-  formatClockTime,
-  formatDeadlineRelative,
-  getRealTodayDayName,
-  getStatusLabel,
-  isTaskUrgent,
-} from "@/lib/dateUtils";
-import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
-import type { ScheduleItem, TaskItem, TaskStatus } from "@/types/jadwalin";
+  byDate,
+  byStart,
+  daily,
+  daysBetween,
+  displayDate,
+  localDate,
+  type Occurrence,
+  type ScheduleView,
+} from "@/lib/schedule";
+import { formatDeadlineRelative, getStatusLabel, isTaskUrgent } from "@/lib/dateUtils";
+import { tr } from "@/lib/i18n";
 
 interface HomeTabProps {
+  onSchedule: (v: ScheduleView, date?: string) => void;
+  onOpenTask: (id: string) => void;
   onOpenAlin: () => void;
   onOpenNotifs: () => void;
 }
@@ -35,21 +41,22 @@ function SectionTitle({
   return (
     <div className="flex items-center justify-between gap-2 mb-2">
       <h2 className="text-[17px] font-bold tracking-tight">{title}</h2>
-      <button onClick={onClick} className={`py-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}>
+      <button
+        onClick={onClick}
+        className={`py-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}
+      >
         {actionLabel}
       </button>
     </div>
   );
 }
 
-export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
-  const { currentUser, academicData, hasUnreadNotifs, timeFormat, language,
-    setActiveTab, updateTaskStatus } = useApp();
+export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: HomeTabProps) {
+  const { currentUser, academicData, hasUnreadNotifs, timeFormat, language, setActiveTab, snowMode } =
+    useApp();
   const [query, setQuery] = useState("");
-  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
-  const [schedule, setSchedule] = useState<ScheduleItem | null>(null);
+  const [schedule, setSchedule] = useState<Occurrence | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const clock = (value: string) => formatClockTime(value, timeFormat);
 
   useEffect(() => {
     const refresh = () => setNow(new Date());
@@ -62,24 +69,38 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
   }, []);
 
   const q = query.trim().toLowerCase();
-  const today = getRealTodayDayName(now);
-  const time = now.toTimeString().slice(0, 5);
-  const todaysClasses = today
-    ? academicData.schedules
-        .filter((s) => s.day === today)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime))
-    : [];
-  const next = todaysClasses.find(s => s.startTime > time);
-  const schedules = todaysClasses.filter(s => `${s.course} ${s.room}`.toLowerCase().includes(q));
+  const today = localDate(now);
+  const day = daily(academicData, today);
+  const todaysClasses = day.classes;
+  const schedules = todaysClasses.filter((s) => [s.course, s.room].join(" ").toLowerCase().includes(q));
+  const nearest = academicData.schedules
+    .filter(
+      (s) =>
+        s.exam &&
+        s.date &&
+        (s.date > today || (s.date === today && s.endTime > now.toTimeString().slice(0, 5))) &&
+        [s.course, s.room, s.exam].join(" ").toLowerCase().includes(q),
+    )
+    .sort(byDate)[0];
+  const countdown = nearest?.date ? daysBetween(today, nearest.date) : Infinity;
+  const upcoming = academicData.events
+    .filter((e) => e.endDate >= today && e.startDate >= today && daysBetween(today, e.startDate) <= 7)
+    .sort(byStart)[0];
   const urgent = academicData.tasks.filter(isTaskUrgent);
-  const tasks = (q ? academicData.tasks.filter(t =>
-    t.status !== "selesai" && `${t.title} ${t.course}`.toLowerCase().includes(q)
-  ) : urgent).sort((a,b) => Date.parse(a.deadline) - Date.parse(b.deadline));
-  const isEmpty = !academicData.tasks.length && !academicData.schedules.length;
+  const tasks = (
+    q
+      ? academicData.tasks.filter(
+          (t) => t.status !== "selesai" && `${t.title} ${t.course}`.toLowerCase().includes(q),
+        )
+      : urgent
+  ).sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+  const isEmpty =
+    !academicData.tasks.length && !academicData.schedules.length && !academicData.events.length;
 
   return (
     <div>
-      <header className="rounded-b-[28px] bg-teal-brand dark:bg-[#115E59] px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-white">
+      <header className="relative isolate overflow-hidden rounded-b-[28px] bg-teal-brand dark:bg-[#115E59] px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-white">
+        <HeaderSnow mode={snowMode} now={now} />
         <div className="flex items-center justify-between mb-5">
           <JadwalinLogo variant="light" size="md" />
           <button
@@ -95,7 +116,11 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
           </button>
         </div>
         <p className="text-[13px] font-medium text-white/85">
-          {now.toLocaleDateString(language === "en" ? "en-US" : "id-ID", { weekday: "long", day: "numeric", month: "long" })}
+          {now.toLocaleDateString(language === "en" ? "en-US" : "id-ID", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          })}
         </p>
         <h1 className="mt-1 text-[28px] leading-tight font-bold tracking-tight break-words">
           {tr(language, "Halo", "Hello")}, {currentUser?.name || tr(language, "Mahasiswa", "Student")}
@@ -105,16 +130,20 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
             ? tr(language, "Yuk, susun agenda kuliahmu.", "Let's organize your academic schedule.")
             : tr(
                 language,
-                `${todaysClasses.length} kelas hari ini · ${urgent.length} tugas mendesak`,
-                `${todaysClasses.length} classes today · ${urgent.length} urgent tasks`
+                `${day.exams.length ? day.exams.length + " ujian" : todaysClasses.length + " kelas"} hari ini · ${urgent.length} tugas mendesak`,
+                `${day.exams.length ? day.exams.length + " exams" : todaysClasses.length + " classes"} today · ${urgent.length} urgent tasks`,
               )}
         </p>
         <label className="mt-5 flex items-center gap-3 rounded-2xl bg-white dark:bg-black/20 px-4 text-slate-900 dark:text-white focus-within:ring-2 ring-amber-brand">
           <Search size={18} className="shrink-0 text-slate-500 dark:text-white/80" />
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             aria-label={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
             placeholder={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
-            className="h-12 min-w-0 w-full bg-transparent text-sm placeholder:text-slate-500 dark:placeholder:text-white/80 outline-none" />
+            className="h-12 min-w-0 w-full bg-transparent text-sm placeholder:text-slate-500 dark:placeholder:text-white/80 outline-none"
+          />
         </label>
         <button
           type="button"
@@ -156,55 +185,68 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
       <div className="px-6 pt-6 space-y-6">
         {isEmpty ? (
           <section className="text-center pt-3">
-            <h2 className="font-bold text-lg">{tr(language, "Mulai dari agenda pertamamu", "Start with your first agenda")}</h2>
-            <p className={`mt-2 text-sm ${muted}`}>{tr(language, "Tambah tugas, impor kalender, atau gabung kelas untuk menerima jadwal.", "Add a task, import a calendar, or join a class to sync schedules.")}</p>
-            <button onClick={() => setActiveTab("tugas")} className="mt-5 flex items-center gap-2 justify-center w-full py-3 bg-teal-brand text-white rounded-xl font-semibold text-sm cursor-pointer">
+            <h2 className="font-bold text-lg">
+              {tr(language, "Mulai dari agenda pertamamu", "Start with your first agenda")}
+            </h2>
+            <p className={`mt-2 text-sm ${muted}`}>
+              {tr(
+                language,
+                "Tambah tugas, impor kalender, atau gabung kelas untuk menerima jadwal.",
+                "Add a task, import a calendar, or join a class to sync schedules.",
+              )}
+            </p>
+            <button
+              onClick={() => setActiveTab("tugas")}
+              className="mt-5 flex items-center gap-2 justify-center w-full py-3 bg-teal-brand text-white rounded-xl font-semibold text-sm cursor-pointer"
+            >
               <Plus size={18} /> {tr(language, "Tambah tugas atau impor .ics", "Add task or import .ics")}
             </button>
-            <button onClick={() => setActiveTab("kelas")} className={`flex items-center gap-2 justify-center w-full py-3 font-semibold text-sm cursor-pointer ${accent}`}>
+            <button
+              onClick={() => setActiveTab("kelas")}
+              className={`flex items-center gap-2 justify-center w-full py-3 font-semibold text-sm cursor-pointer ${accent}`}
+            >
               <Users size={18} /> {tr(language, "Gabung dengan kode kelas", "Join with class code")}
             </button>
           </section>
         ) : (
           <>
+            {nearest?.date && (countdown <= 7 || q) && (
+              <section>
+                <SectionTitle
+                  title={tr(language, "Ujian Terdekat", "Next Exam")}
+                  actionLabel={tr(language, "Lihat semua", "See all")}
+                  onClick={() => onSchedule("exams")}
+                />
+                <p className={"text-[13px] font-semibold " + accent}>
+                  {displayDate(nearest.date, language, { weekday: "long", day: "numeric", month: "long" })}{" "}
+                  ·{" "}
+                  {countdown
+                    ? tr(language, "H-" + countdown, countdown + "d left")
+                    : tr(language, "Hari ini", "Today")}
+                </p>
+                <Timeline items={[nearest]} date={nearest.date} now={now} onOpen={setSchedule} />
+              </section>
+            )}
             <section>
               <SectionTitle
                 title={tr(language, "Jadwal Hari Ini", "Today's Schedule")}
                 actionLabel={tr(language, "Lihat semua", "See all")}
-                onClick={() => setActiveTab("jadwal")}
+                onClick={() => onSchedule("classes")}
               />
-              {!schedules.length && <p className={`text-sm ${muted}`}>
-                {q
-                  ? tr(language, "Tidak ada kelas yang cocok hari ini.", "No matching classes today.")
-                  : tr(language, "Tidak ada kelas hari ini.", "No classes today.")}
-              </p>}
-              {schedules.map(s => {
-                const past = s.endTime <= time;
-                const active = !past && s.startTime <= time;
-                const label = active
-                  ? tr(language, "Sedang berlangsung", "In progress")
-                  : next === s
-                  ? tr(language, "Berikutnya", "Up next")
-                  : "";
-                return (
-                  <button key={s.id} onClick={() => setSchedule(s)}
-                    className={`group grid grid-cols-[auto_12px_1fr] gap-x-3 w-full text-left pt-1 pb-5 last:pb-0 cursor-pointer ${past ? muted : ""}`}>
-                    <span className="flex flex-col justify-between tabular-nums text-sm leading-5">
-                      <span className="font-semibold">{clock(s.startTime)}</span>
-                      <span className={`text-[13px] ${muted}`}>{clock(s.endTime)}</span>
-                    </span>
-                    <span className="relative flex justify-center" aria-hidden="true">
-                      <span className="absolute top-2 -bottom-9 group-last:bottom-2 w-px bg-slate-300 dark:bg-zinc-700" />
-                      <span className={`relative mt-1.5 size-2.5 rounded-full ${label ? "bg-teal-brand dark:bg-teal-400" : "bg-slate-400 dark:bg-zinc-500"}`} />
-                    </span>
-                    <span className="min-w-0 break-words">
-                      <span className="block text-[15px] font-semibold leading-5 group-hover:underline">{s.course}</span>
-                      <span className={`block mt-1 text-[13px] ${muted}`}>{s.room}</span>
-                      {label && <span className={`block mt-1 text-xs font-semibold ${accent}`}>{label}</span>}
-                    </span>
-                  </button>
-                );
-              })}
+              {!schedules.length && (
+                <p className={"text-sm " + muted}>
+                  {q
+                    ? tr(language, "Tidak ada kelas yang cocok hari ini.", "No matching classes today.")
+                    : day.hidden.length
+                      ? tr(
+                          language,
+                          "Kelas reguler disembunyikan sesuai kalender akademik.",
+                          "Regular classes hidden by the academic calendar.",
+                        )
+                      : tr(language, "Tidak ada kelas hari ini.", "No classes today.")}
+                </p>
+              )}
+              <Timeline items={schedules} date={today} now={now} onOpen={setSchedule} />
             </section>
             <section>
               <SectionTitle
@@ -212,115 +254,84 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
                 actionLabel={tr(language, "Lihat semua", "See all")}
                 onClick={() => setActiveTab("tugas")}
               />
-              {!tasks.length && <p className={`text-sm ${muted}`}>
-                {q
-                  ? tr(language, "Tidak ada tugas yang cocok.", "No matching tasks.")
-                  : tr(language, "Tidak ada tugas mendesak hingga lusa.", "No urgent tasks in the next 2 days.")}
-              </p>}
+              {!tasks.length && (
+                <p className={`text-sm ${muted}`}>
+                  {q
+                    ? tr(language, "Tidak ada tugas yang cocok.", "No matching tasks.")
+                    : tr(
+                        language,
+                        "Tidak ada tugas mendesak hingga lusa.",
+                        "No urgent tasks in the next 2 days.",
+                      )}
+                </p>
+              )}
               <div className="divide-y divide-slate-200 dark:divide-zinc-800">
-                {tasks.map(task => {
+                {tasks.map((task) => {
                   const dl = formatDeadlineRelative(task.deadline, timeFormat, language);
                   const isOverdue = Date.parse(task.deadline) < now.getTime();
                   const date = isOverdue ? tr(language, "Terlewat", "Overdue") : dl.label;
                   const isTodayOrOverdue = isOverdue || date === "Hari ini" || date === "Today";
                   const isTomorrow = date === "Besok" || date === "Tomorrow";
                   const color = isTodayOrOverdue
-                    ? "text-red-700 dark:text-red-400" : isTomorrow
-                    ? "text-orange-700 dark:text-orange-400" : muted;
+                    ? "text-red-700 dark:text-red-400"
+                    : isTomorrow
+                      ? "text-orange-700 dark:text-orange-400"
+                      : muted;
                   return (
-                    <button key={task.id} onClick={() => setSelectedTask(task)}
-                      className="group flex gap-3 w-full text-left py-4 first:pt-2 cursor-pointer">
-                      <span aria-hidden="true" className={`mt-0.5 size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${task.status === "dikerjakan" ? accent : "text-slate-400"}`}>
+                    <button
+                      key={task.id}
+                      onClick={() => onOpenTask(task.id)}
+                      className="group flex gap-3 w-full text-left py-4 first:pt-2 cursor-pointer"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${task.status === "dikerjakan" ? accent : "text-slate-400"}`}
+                      >
                         {task.status === "dikerjakan" && <span className="block w-1/2 h-full bg-current" />}
                       </span>
                       <span className="sr-only">{getStatusLabel(task.status, language)}</span>
                       <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-[15px] font-semibold group-hover:underline">{task.title}</span>
+                        <span className="block text-[15px] font-semibold group-hover:underline">
+                          {task.title}
+                        </span>
                         <span className={`block mt-1 text-[13px] ${muted}`}>{task.course}</span>
                       </span>
                       <span className="text-right text-[13px] leading-[22px]">
                         <span className={`block font-semibold ${color}`}>{date}</span>
-                        <span className={`block mt-1 tabular-nums ${muted}`}>{dl.timeText.replace(" WIB", "")}</span>
+                        <span className={`block mt-1 tabular-nums ${muted}`}>
+                          {dl.timeText.replace(" WIB", "")}
+                        </span>
                       </span>
                     </button>
                   );
                 })}
               </div>
             </section>
+            {!q && upcoming && (
+              <section>
+                <SectionTitle
+                  title={tr(language, "Kalender Akademik", "Academic Calendar")}
+                  actionLabel={tr(language, "Lihat semua", "See all")}
+                  onClick={() => onSchedule("academic", upcoming.startDate)}
+                />
+                <button
+                  className="w-full text-left text-sm font-semibold"
+                  onClick={() => onSchedule("academic", upcoming.startDate)}
+                >
+                  <span className={accent}>{displayDate(upcoming.startDate, language)}</span> ·{" "}
+                  {upcoming.title}
+                  {upcoming.reviewNote && (
+                    <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">
+                      {tr(language, "Tanggal perlu konfirmasi", "Date needs confirmation")}
+                    </span>
+                  )}
+                </button>
+              </section>
+            )}
           </>
         )}
       </div>
-      <BottomSheet
-        open={!!schedule}
-        onClose={() => setSchedule(null)}
-        title={schedule?.course || tr(language, "Detail Jadwal", "Schedule Detail")}
-        badge={schedule ? getScheduleTypeLabel(schedule.type, language) : undefined}
-      >
-        {schedule && <div className="space-y-2 text-sm">
-          <p>{getDayLabel(schedule.day, language)}, {clock(schedule.startTime)} – {clock(schedule.endTime)}</p>
-          <p>{schedule.room}</p>
-          {schedule.lecturer && <p>{schedule.lecturer}</p>}
-        </div>}
-      </BottomSheet>
-      {/* Quick Task Action Sheet from Home */}
-      <BottomSheet
-        open={Boolean(selectedTask)}
-        onClose={() => setSelectedTask(null)}
-        title={selectedTask?.title || tr(language, "Detail Tugas", "Task Detail")}
-        badge={selectedTask?.course}
-      >
-        {selectedTask && (
-          <div className="space-y-4">
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
-              {tr(language, "Deadline:", "Due:")}{" "}
-              <strong className="text-slate-900 dark:text-zinc-100">
-                {formatDeadlineRelative(selectedTask.deadline, timeFormat, language).label},{" "}
-                {formatDeadlineRelative(selectedTask.deadline, timeFormat, language).timeText}
-              </strong>
-            </p>
-
-            <div>
-              <p className="text-xs font-bold mb-2">
-                {tr(language, "Ubah Status Pengerjaan", "Update Progress Status")}
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: "belum_mulai", label: getStatusLabel("belum_mulai", language) },
-                    { id: "dikerjakan", label: getStatusLabel("dikerjakan", language) },
-                    { id: "selesai", label: getStatusLabel("selesai", language) },
-                  ] as { id: TaskStatus; label: string }[]
-                ).map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      updateTaskStatus(selectedTask.id, st.id);
-                      setSelectedTask({ ...selectedTask, status: st.id });
-                    }}
-                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                      selectedTask.status === st.id
-                        ? "bg-[#0F766E] text-white border-[#0F766E]"
-                        : "bg-slate-50 dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-zinc-300"
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <a
-              href={selectedTask.elenaUrl || "https://elena.nurulfikri.ac.id"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm inline-flex items-center justify-center gap-2"
-            >
-              <ExternalLink className="w-4 h-4" /> {tr(language, "Buka di Elena", "Open in Elena")}
-            </a>
-          </div>
-        )}
-      </BottomSheet>
+      {schedule && <ScheduleDialog current={schedule} onClose={() => setSchedule(null)} />}
     </div>
   );
 }

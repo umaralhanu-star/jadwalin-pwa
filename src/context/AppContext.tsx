@@ -1,4 +1,6 @@
 "use client";
+import { migrateCalendar, localDate, reminderDate, shift } from "@/lib/schedule";
+import type { AcademicEvent } from "@/types/jadwalin";
 
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { useBackHandler } from "@/lib/backNavigation";
@@ -10,6 +12,7 @@ import {
   DayName,
   Language,
   ScheduleItem,
+  SnowMode,
   StudyGroup,
   TaskItem,
   TaskStatus,
@@ -46,6 +49,8 @@ interface AuthResult {
 
 interface AppContextValue {
   hydrated: boolean;
+  snowMode: SnowMode;
+  setSnowMode: (mode: SnowMode) => void;
   theme: ThemeMode;
   toggleTheme: () => void;
   setThemeMode: (mode: ThemeMode) => void;
@@ -77,6 +82,7 @@ interface AppContextValue {
   importFromIcs: (data: {
     tasks: Omit<TaskItem, "id">[];
     schedules: Omit<ScheduleItem, "id">[];
+    events: Omit<AcademicEvent, "id">[];
   }) => { addedTasks: number; addedSchedules: number };
   updateCurrentUserProfile: (patch: {
     name?: string;
@@ -114,7 +120,7 @@ interface AppContextValue {
   leaveClassRoom: (classCode: string) => void;
   addClassTaskAsAdmin: (
     classCode: string,
-    task: Omit<TaskItem, "id" | "status" | "sourceClassCode">
+    task: Omit<TaskItem, "id" | "status" | "sourceClassCode" | "notes">
   ) => void;
   addClassScheduleAsAdmin: (
     classCode: string,
@@ -156,6 +162,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
+  const [snowMode, setSnowModeState] = useState<SnowMode>("auto");
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [timeFormat, setTimeFormatState] = useState<TimeFormat>("24h");
   const [language, setLanguageState] = useState<Language>("id");
@@ -238,6 +245,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Hydrate from localStorage on mount
   useEffect(() => {
+    const snow = safeReadJSON<SnowMode>(STORAGE_KEYS.SNOW, "auto");
+    setSnowModeState(snow === "always" || snow === "off" ? snow : "auto");
     const storedTheme = safeReadJSON<ThemeMode>(STORAGE_KEYS.THEME, "light");
     setTheme(storedTheme);
     document.documentElement.classList.toggle("dark", storedTheme === "dark");
@@ -300,7 +309,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           `${STORAGE_KEYS.USER_DATA_PREFIX}${found.id}`,
           found.id === DEMO_USER_ID ? createDemoAcademicData() : createEmptyAcademicData()
         );
-        setAcademicData(data);
+        const upgraded = migrateCalendar(data, found.id === DEMO_USER_ID);
+        if (data !== upgraded) safeWriteJSON(STORAGE_KEYS.USER_DATA_PREFIX + found.id, upgraded);
+        setAcademicData(upgraded);
         const savedReadAt = safeReadJSON<string | null>(
           `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${found.id}`,
           null
@@ -323,6 +334,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setThemeMode(theme === "dark" ? "light" : "dark");
   }, [theme, setThemeMode]);
+
+  const setSnowMode = useCallback((mode: SnowMode) => {
+    setSnowModeState(mode);
+    safeWriteJSON(STORAGE_KEYS.SNOW, mode);
+  }, []);
 
   const setTimeFormat = useCallback((fmt: TimeFormat) => {
     setTimeFormatState(fmt);
@@ -370,6 +386,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dataKey,
         user.id === DEMO_USER_ID ? createDemoAcademicData() : createEmptyAcademicData()
       );
+      data = migrateCalendar(data, user.id === DEMO_USER_ID);
       safeWriteJSON(dataKey, data);
     }
     setAcademicData(data);
@@ -469,13 +486,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (data: {
       tasks: Omit<TaskItem, "id">[];
       schedules: Omit<ScheduleItem, "id">[];
+      events: Omit<AcademicEvent, "id">[];
     }) => {
       const stamp = Date.now().toString(36);
-      const createdTasks: TaskItem[] = data.tasks.map((t, i) => ({
+      function unique<T>(existing:T[],incoming:T[],key:(item:T)=>string) {
+        const seen=new Set(existing.map(key));
+        return incoming.filter(item=>{
+          const value=key(item);
+          if(seen.has(value)) return false;
+          seen.add(value);
+          return true;
+        });
+      }
+      const events=unique(academicData.events,data.events,e=>JSON.stringify([e.title,e.startDate,e.endDate]));
+      const schedules=unique(academicData.schedules,data.schedules,s=>JSON.stringify([s.course,s.date,s.day,s.startTime,s.endTime,s.exam,s.from,s.until]));
+      const tasks=unique(academicData.tasks,data.tasks,t=>JSON.stringify([t.title,t.deadline,t.course]));
+      const createdTasks: TaskItem[] = tasks.map((t, i) => ({
         ...t,
         id: `tsk_ics_${stamp}_${i}`,
       }));
-      const createdSchedules: ScheduleItem[] = data.schedules.map((s, i) => ({
+      const createdSchedules: ScheduleItem[] = schedules.map((s, i) => ({
         ...s,
         id: `sch_ics_${stamp}_${i}`,
       }));
@@ -483,6 +513,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAcademicData((prev) => ({
         ...prev,
         tasks: [...createdTasks, ...prev.tasks],
+        events: [...prev.events, ...events.map((e,i) => ({ ...e, id: "evt_ics_" + stamp + "_" + i }))],
         schedules: [...prev.schedules, ...createdSchedules].sort((a, b) =>
           a.startTime.localeCompare(b.startTime)
         ),
@@ -490,10 +521,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return {
         addedTasks: createdTasks.length,
-        addedSchedules: createdSchedules.length,
+        addedSchedules: createdSchedules.length + events.length,
       };
     },
-    [updateAcademicData]
+    [academicData,updateAcademicData]
   );
 
   const updateCurrentUserProfile = useCallback(
@@ -658,8 +689,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       persistRegistry({ ...classRegistry, [code]: updatedRecord });
 
       const stamp = Date.now().toString(36);
-      const newTasks: TaskItem[] = record.tasks.map((t, i) => ({
+      const newTasks: TaskItem[] = record.tasks.map(({ notes, ...t }, i) => ({
         ...t,
+        // Legacy class records stored the shared instructions in notes.
+        description: t.description ?? notes,
         id: `tsk_cls_${code}_${stamp}_${i}`,
         status: "belum_mulai",
         sourceClassCode: code,
@@ -713,13 +746,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addClassTaskAsAdmin = useCallback(
     (
       classCode: string,
-      task: Omit<TaskItem, "id" | "status" | "sourceClassCode">
+      task: Omit<TaskItem, "id" | "status" | "sourceClassCode" | "notes">
     ) => {
       const record = classRegistry[classCode];
       if (record) {
         const nextRecord: SharedClassRecord = {
           ...record,
-          tasks: [{ ...task, sourceClassCode: classCode }, ...record.tasks],
+          tasks: [{
+            title: task.title, course: task.course, deadline: task.deadline,
+            description: task.description, elenaUrl: task.elenaUrl, sourceClassCode: classCode,
+          }, ...record.tasks],
         };
         persistRegistry({ ...classRegistry, [classCode]: nextRecord });
       }
@@ -797,7 +833,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     if (hasNewAnnouncement) return true;
     const hasUrgentTask = academicData.tasks.some(isTaskUrgent);
-    return !notifsLastReadAt && hasUrgentTask;
+    const today=localDate();
+    const horizon=shift(today,7);
+    const unread=(key:string)=>key>=today && key<=horizon && (!notifsLastReadAt ||
+      Date.parse(reminderDate(key,today))>Date.parse(notifsLastReadAt));
+    return (!notifsLastReadAt && hasUrgentTask) || academicData.schedules.some(s=>s.exam && s.date && unread(s.date)) ||
+      academicData.events.some(e=>unread(e.startDate));
   })();
 
   const addStudyGroup = useCallback(
@@ -1066,6 +1107,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         theme,
         toggleTheme,
         setThemeMode,
+        snowMode,
+        setSnowMode,
         timeFormat,
         setTimeFormat,
         language,
