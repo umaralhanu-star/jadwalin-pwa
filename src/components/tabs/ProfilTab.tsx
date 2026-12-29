@@ -18,11 +18,12 @@ import {
   LogOut,
   MessageSquare,
   Moon,
+  Pencil,
   RotateCcw,
   Settings,
   Shield,
-  Sun,
   Snowflake,
+  Sun,
   Trash2,
   User,
   Users,
@@ -39,6 +40,15 @@ interface ProfilTabProps {
   onOpenNotifs: () => void;
 }
 
+const accent = "text-teal-brand dark:text-teal-400";
+const muted = "text-slate-600 dark:text-zinc-400";
+const iconBtn =
+  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors";
+const listRow =
+  "flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left transition-colors cursor-pointer";
+const inputCls =
+  "h-11 w-full rounded-xl bg-slate-100 px-4 text-sm text-slate-900 placeholder:text-slate-500 outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:ring-teal-400";
+
 function compressAvatarImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -52,7 +62,6 @@ function compressAvatarImage(file: File): Promise<string> {
         const ctx = canvas.getContext("2d");
         if (!ctx) return reject(new Error("Canvas unavailable"));
 
-        // Center-crop square
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
@@ -87,10 +96,13 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     replaySplash,
   } = useApp();
 
+  const t = (id: string, en: string) => tr(language, id, en);
+
   const [subView, setSubView] = useState<"main" | "account" | "settings">(
     "main"
   );
   useBackHandler(subView !== "main", () => setSubView("main"), 50);
+
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
@@ -126,9 +138,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const initial = (currentUser?.name || "J").charAt(0).toUpperCase();
 
   const stats = useMemo(() => {
-    const done = academicData.tasks.filter((t) => t.status === "selesai").length;
+    const done = academicData.tasks.filter((item) => item.status === "selesai").length;
     const active = academicData.tasks.filter(
-      (t) => t.status !== "selesai"
+      (item) => item.status !== "selesai"
     ).length;
     const todayClasses = daily(academicData, todayName).classes.length;
     return { done, active, todayClasses };
@@ -171,9 +183,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     setPassMsg(null);
     const res = changePassword(oldPass, newPass);
     if (!res.ok) {
-      setPassMsg({ type: "err", text: res.error || "Gagal mengubah sandi." });
+      setPassMsg({
+        type: "err",
+        text: res.error || t("Gagal mengubah sandi.", "Failed to update password."),
+      });
     } else {
-      setPassMsg({ type: "ok", text: "Kata sandi berhasil diperbarui." });
+      setPassMsg({
+        type: "ok",
+        text: t("Kata sandi berhasil diperbarui.", "Password updated successfully."),
+      });
       setOldPass("");
       setNewPass("");
     }
@@ -189,98 +207,101 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
   const providerLabel =
     currentUser?.authProvider === "google_sim"
-      ? tr(language, "Google (Simulasi Pameran)", "Google (Demo Simulation)")
+      ? t("Google (Simulasi)", "Google (Demo)")
       : currentUser?.authProvider === "whatsapp_sim"
-      ? tr(language, "WhatsApp (Simulasi Pameran)", "WhatsApp (Demo Simulation)")
-      : tr(language, "Email & Kata Sandi", "Email & Password");
+      ? t("WhatsApp (Simulasi)", "WhatsApp (Demo)")
+      : t("Email & Sandi", "Email & Password");
 
-  /* ---------- Sub-screen 1: Akun Saya (Lengkap) ---------- */
+  const waStatusShort = currentUser?.waReminderEnabled
+    ? t(
+        `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "id")} aktif`,
+        `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "en")} on`
+      )
+    : t("Belum aktif", "Off");
+
+  /* ---------- Sub-screen 1: Akun Saya ---------- */
   if (subView === "account") {
     return (
-      <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
-        <div className="flex items-center justify-between">
+      <div className="px-5 min-[375px]:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] space-y-6">
+        <header className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setSubView("main")}
-            aria-label="Kembali ke Profil"
-            className="h-9 w-9 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-zinc-200 cursor-pointer"
+            aria-label={t("Kembali ke Profil", "Back to Profile")}
+            className={`${iconBtn} -ml-2 text-slate-700 hover:bg-slate-100 dark:text-zinc-200 dark:hover:bg-zinc-800`}
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft size={22} />
           </button>
-          <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-            {tr(language, "Akun Saya", "My Account")}
-          </h1>
+          <div className="mr-auto min-w-0">
+            <h1 className="text-[22px] font-bold leading-tight tracking-tight">
+              {t("Akun Saya", "My Account")}
+            </h1>
+          </div>
           <button
             type="button"
             onClick={openEdit}
-            className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
+            className={`min-h-11 px-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}
           >
-            {tr(language, "Edit", "Edit")}
+            {t("Edit", "Edit")}
           </button>
-        </div>
+        </header>
 
-        {/* 1. Identitas & Akademik */}
-        <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-4 space-y-4">
-          <div className="flex items-center gap-3.5">
-            {currentUser?.avatarUrl ? (
-              <img
-                src={currentUser.avatarUrl}
-                alt={currentUser.name}
-                className="h-14 w-14 rounded-full object-cover border border-slate-200 dark:border-white/10 shrink-0"
-              />
-            ) : (
-              <div className="h-14 w-14 rounded-full bg-[#F5A623] text-zinc-950 font-extrabold text-xl flex items-center justify-center shrink-0">
-                {initial}
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-base font-extrabold text-slate-900 dark:text-zinc-50 truncate">
-                {currentUser?.name}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                {currentUser?.email}
-              </p>
+        {/* Identity Strip */}
+        <section className="flex items-center gap-3.5 pb-1">
+          {currentUser?.avatarUrl ? (
+            <img
+              src={currentUser.avatarUrl}
+              alt={currentUser.name}
+              className="size-14 rounded-full object-cover ring-1 ring-slate-200 dark:ring-zinc-800 shrink-0"
+            />
+          ) : (
+            <div className="size-14 rounded-full bg-amber-brand text-zinc-950 font-bold text-xl grid place-items-center shrink-0">
+              {initial}
             </div>
+          )}
+          <div className="min-w-0">
+            <p className="text-[17px] font-bold tracking-tight truncate">
+              {currentUser?.name}
+            </p>
+            <p className={`text-[13px] truncate ${muted}`}>{currentUser?.email}</p>
           </div>
+        </section>
 
-          <div className="divide-y divide-slate-100 dark:divide-white/[0.06] text-xs">
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-slate-400 dark:text-zinc-500">
-                {tr(language, "Program Studi", "Major")}
-              </span>
-              <span className="font-semibold text-right">
-                {currentUser?.major}
-              </span>
+        {/* Academic Info List */}
+        <section>
+          <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+            {t("Informasi Akademik", "Academic Info")}
+          </h2>
+          <div className="divide-y divide-slate-200 dark:divide-zinc-800 text-sm">
+            <div className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+              <span className={muted}>{t("Program Studi", "Major")}</span>
+              <span className="font-semibold text-right">{currentUser?.major}</span>
             </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-slate-400 dark:text-zinc-500">Semester</span>
+            <div className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+              <span className={muted}>Semester</span>
               <span className="font-semibold">
                 Semester {currentUser?.semester}
               </span>
             </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-slate-400 dark:text-zinc-500">
-                {tr(language, "WhatsApp Reminder", "WhatsApp Reminder")}
-              </span>
-              <span className="font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-                {currentUser?.waNumber || tr(language, "Belum dihubungkan", "Not connected")}
+            <div className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+              <span className={muted}>WhatsApp Reminder</span>
+              <span className={`font-semibold ${accent}`}>
+                {currentUser?.waNumber || t("Belum dihubungkan", "Not connected")}
               </span>
             </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="text-slate-400 dark:text-zinc-500">
-                {tr(language, "Metode Masuk", "Sign-In Method")}
-              </span>
+            <div className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+              <span className={muted}>{t("Metode Masuk", "Sign-In Method")}</span>
               <span className="font-semibold">{providerLabel}</span>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* 2. Sandi & Keamanan */}
-        <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-4 space-y-3">
+        {/* Sandi & Keamanan */}
+        <section className="border-t border-slate-200 pt-5 dark:border-zinc-800 space-y-3">
           <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            <h2 className="text-sm font-bold">
-              {tr(language, "Sandi & Keamanan", "Password & Security")}
+            <KeyRound size={17} className={accent} />
+            <h2 className="text-[16px] font-bold tracking-tight">
+              {t("Sandi & Keamanan", "Password & Security")}
             </h2>
           </div>
 
@@ -291,8 +312,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 required
                 value={oldPass}
                 onChange={(e) => setOldPass(e.target.value)}
-                placeholder={tr(language, "Kata sandi saat ini", "Current password")}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-zinc-900 text-xs"
+                placeholder={t("Kata sandi saat ini", "Current password")}
+                className={inputCls}
               />
             )}
             <input
@@ -300,83 +321,77 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               required
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
-              placeholder={tr(
-                language,
+              placeholder={t(
                 "Kata sandi baru (min. 6 karakter)",
                 "New password (min. 6 chars)"
               )}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-zinc-900 text-xs"
+              className={inputCls}
             />
             {passMsg && (
               <p
                 className={`text-xs font-semibold flex items-center gap-1.5 ${
                   passMsg.type === "ok"
-                    ? "text-[#0F766E] dark:text-[#14B8A6]"
-                    : "text-red-500"
+                    ? accent
+                    : "text-red-600 dark:text-red-400"
                 }`}
               >
-                {passMsg.type === "ok" && <CheckCircle2 className="w-3.5 h-3.5" />}
+                {passMsg.type === "ok" && <CheckCircle2 className="size-3.5" />}
                 {passMsg.text}
               </p>
             )}
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
+              className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer transition-colors"
             >
-              {tr(language, "Perbarui Kata Sandi", "Update Password")}
+              {t("Perbarui Kata Sandi", "Update Password")}
             </button>
           </form>
 
-          <p className="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed">
-            {tr(
-              language,
+          <p className={`text-xs leading-relaxed ${muted}`}>
+            {t(
               "Data tersimpan lokal di perangkatmu sesuai prinsip pelindungan data UU PDP No. 27/2022.",
               "Data is stored locally on your device following data protection principles (UU PDP No. 27/2022)."
             )}
           </p>
-        </div>
+        </section>
 
-        {/* 3. Kelas & Kode Kelas yang Diikuti */}
-        <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-              <h2 className="text-sm font-bold">
-                {tr(language, "Kelas & Kode Kelas", "Classes & Class Codes")} ({academicData.classes.length})
-              </h2>
-            </div>
+        {/* Kelas & Kode Kelas */}
+        <section className="border-t border-slate-200 pt-5 dark:border-zinc-800 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[16px] font-bold tracking-tight">
+              {t("Kelas & Kode Kelas", "Classes & Codes")} ({academicData.classes.length})
+            </h2>
             <button
               type="button"
               onClick={() => setActiveTab("kelas")}
-              className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] hover:underline cursor-pointer"
+              className={`py-1 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}
             >
-              {tr(language, "Kelola →", "Manage →")}
+              {t("Kelola", "Manage")}
             </button>
           </div>
 
           {academicData.classes.length === 0 ? (
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
-              {tr(
-                language,
+            <p className={`py-3 text-sm ${muted}`}>
+              {t(
                 "Kamu belum bergabung di kelas mana pun.",
                 "You haven't joined any class yet."
               )}
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="divide-y divide-slate-200 dark:divide-zinc-800">
               {academicData.classes.map((cls) => (
                 <div
                   key={cls.id}
-                  className="rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/60 dark:border-white/[0.06] px-3 py-2.5 flex items-center justify-between gap-2"
+                  className="flex min-h-14 items-center justify-between gap-3 py-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold truncate">{cls.name}</p>
-                    <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                    <p className="text-[15px] font-semibold truncate">{cls.name}</p>
+                    <p className={`text-xs ${muted}`}>
                       {cls.role === "admin"
-                        ? tr(language, "Admin Kelas", "Class Admin")
-                        : tr(language, "Anggota", "Member")}{" "}
+                        ? t("Admin Kelas", "Class Admin")
+                        : t("Anggota", "Member")}{" "}
                       ·{" "}
-                      <span className="font-mono font-bold text-[#0F766E] dark:text-[#14B8A6]">
+                      <span className={`font-mono font-semibold ${accent}`}>
                         {cls.code}
                       </span>
                     </p>
@@ -384,16 +399,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                   <button
                     type="button"
                     onClick={() => handleCopyCode(cls.code)}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/[0.08] text-[10px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="h-9 px-3 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     {copiedCode === cls.code ? (
                       <>
-                        <Check className="w-3 h-3 text-[#14B8A6]" />{" "}
-                        {tr(language, "Tersalin", "Copied")}
+                        <Check size={13} className={accent} /> {t("Tersalin", "Copied")}
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3 h-3" /> {tr(language, "Salin", "Copy")}
+                        <Copy size={13} /> {t("Salin", "Copy")}
                       </>
                     )}
                   </button>
@@ -401,9 +415,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               ))}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Edit Profile Modal accessible from Account screen too */}
         <EditProfileModal
           open={showEditModal}
           onClose={() => setShowEditModal(false)}
@@ -429,100 +442,113 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   /* ---------- Sub-screen 2: Pengaturan ---------- */
   if (subView === "settings") {
     return (
-      <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="px-5 min-[375px]:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] space-y-6">
+        <header className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setSubView("main")}
-            aria-label="Kembali ke Profil"
-            className="h-9 w-9 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-zinc-200 cursor-pointer"
+            aria-label={t("Kembali ke Profil", "Back to Profile")}
+            className={`${iconBtn} -ml-2 text-slate-700 hover:bg-slate-100 dark:text-zinc-200 dark:hover:bg-zinc-800`}
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft size={22} />
           </button>
-          <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-            {tr(language, "Pengaturan", "Settings")}
+          <h1 className="text-[22px] font-bold leading-tight tracking-tight">
+            {t("Pengaturan", "Settings")}
           </h1>
-          <div className="w-9" />
-        </div>
+        </header>
 
         {/* Section 1: Tampilan & Bahasa */}
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2 px-1">
-            {tr(language, "Tampilan & Bahasa", "Appearance & Language")}
-          </p>
-          <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
-            <div className="px-4 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-3">
+        <section>
+          <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+            {t("Tampilan & Bahasa", "Appearance & Language")}
+          </h2>
+          <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+            <div className="flex min-h-14 items-center justify-between gap-3 py-3">
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
                 {theme === "dark" ? (
-                  <Moon className="w-4 h-4 text-[#14B8A6]" />
+                  <Moon size={18} className={accent} />
                 ) : (
-                  <Sun className="w-4 h-4 text-[#0F766E]" />
+                  <Sun size={18} className={accent} />
                 )}
-                <span className="text-sm font-semibold">
-                  {tr(language, "Tema Aplikasi", "App Theme")}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-lg border border-transparent dark:border-white/[0.06]">
+                {t("Tema Aplikasi", "App Theme")}
+              </span>
+              <div className="flex items-center rounded-xl bg-slate-100 p-1 dark:bg-zinc-900">
                 <button
                   type="button"
                   onClick={() => setThemeMode("light")}
-                  className={`px-3 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     theme === "light"
-                      ? "bg-[#0F766E] text-white"
-                      : "text-slate-500 dark:text-zinc-400"
+                      ? "bg-teal-brand text-white"
+                      : "text-slate-600 dark:text-zinc-300"
                   }`}
                 >
-                  {tr(language, "Terang", "Light")}
+                  {t("Terang", "Light")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setThemeMode("dark")}
-                  className={`px-3 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     theme === "dark"
-                      ? "bg-[#0F766E] text-white"
-                      : "text-slate-500 dark:text-zinc-400"
+                      ? "bg-teal-brand text-white"
+                      : "text-slate-600 dark:text-zinc-300"
                   }`}
                 >
-                  {tr(language, "Gelap", "Dark")}
+                  {t("Gelap", "Dark")}
                 </button>
               </div>
             </div>
 
-            <div className="px-4 py-3.5">
-              <div className="flex items-center gap-3 text-sm font-semibold">
-                <Snowflake className="size-4 text-teal-brand dark:text-teal-400" />
-                {tr(language, "Efek salju di Beranda", "Home snowfall")}
+            <div className="py-3.5">
+              <div className="flex items-center gap-3 text-[15px] font-semibold">
+                <Snowflake size={18} className={accent} />
+                {t("Efek salju di Beranda", "Home snowfall")}
               </div>
-              <div className="mt-3 flex rounded-xl bg-slate-100 p-1 dark:bg-zinc-900" role="group"
-                aria-label={tr(language, "Efek salju", "Snowfall")}>
-                {(["auto", "always", "off"] as const).map(mode => (
-                  <button key={mode} aria-pressed={snowMode === mode} onClick={() => setSnowMode(mode)}
-                    className={`min-h-10 flex-1 cursor-pointer rounded-lg px-1 text-xs font-semibold ${snowMode === mode
-                      ? "bg-teal-brand text-white" : "text-slate-600 dark:text-zinc-300"}`}>
-                    {mode === "auto" ? tr(language, "Otomatis", "Auto")
-                      : mode === "always" ? tr(language, "Selalu aktif", "Always on")
-                      : tr(language, "Nonaktif", "Off")}
+              <div
+                className="mt-3 flex rounded-xl bg-slate-100 p-1 dark:bg-zinc-900"
+                role="group"
+                aria-label={t("Efek salju", "Snowfall")}
+              >
+                {(["auto", "always", "off"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={snowMode === mode}
+                    onClick={() => setSnowMode(mode)}
+                    className={`min-h-10 flex-1 cursor-pointer rounded-lg px-1 text-xs font-semibold transition-colors ${
+                      snowMode === mode
+                        ? "bg-teal-brand text-white"
+                        : "text-slate-600 dark:text-zinc-300"
+                    }`}
+                  >
+                    {mode === "auto"
+                      ? t("Otomatis", "Auto")
+                      : mode === "always"
+                      ? t("Selalu aktif", "Always on")
+                      : t("Nonaktif", "Off")}
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
-                {tr(language, "Otomatis setiap 1 Desember–10 Januari. Animasi mengikuti pengaturan kurangi gerakan di perangkat.", "Automatic from December 1 to January 10. Respects your device’s reduced motion setting.")}
+              <p className={`mt-2 text-xs leading-relaxed ${muted}`}>
+                {t(
+                  "Otomatis setiap 1 Desember–10 Januari. Animasi mengikuti pengaturan kurangi gerakan di perangkat.",
+                  "Automatic from December 1 to January 10. Respects your device’s reduced motion setting."
+                )}
               </p>
             </div>
 
-            <div className="px-4 py-3.5 flex items-center justify-between text-sm">
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <Globe className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Bahasa", "Language")}
+            <div className="flex min-h-14 items-center justify-between gap-3 py-3">
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <Globe size={18} className={accent} />
+                {t("Bahasa", "Language")}
               </span>
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-lg border border-transparent dark:border-white/[0.06]">
+              <div className="flex items-center rounded-xl bg-slate-100 p-1 dark:bg-zinc-900">
                 <button
                   type="button"
                   onClick={() => setLanguage("id")}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     language === "id"
-                      ? "bg-[#0F766E] text-white"
-                      : "text-slate-500 dark:text-zinc-400"
+                      ? "bg-teal-brand text-white"
+                      : "text-slate-600 dark:text-zinc-300"
                   }`}
                 >
                   Indonesia
@@ -530,10 +556,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 <button
                   type="button"
                   onClick={() => setLanguage("en")}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     language === "en"
-                      ? "bg-[#0F766E] text-white"
-                      : "text-slate-500 dark:text-zinc-400"
+                      ? "bg-teal-brand text-white"
+                      : "text-slate-600 dark:text-zinc-300"
                   }`}
                 >
                   English
@@ -546,72 +572,73 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               onClick={() =>
                 setTimeFormat(timeFormat === "24h" ? "12h" : "24h")
               }
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <Clock className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Format Waktu", "Time Format")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <Clock size={18} className={accent} />
+                {t("Format Waktu", "Time Format")}
               </span>
-              <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
+              <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${muted}`}>
                 {timeFormat === "24h"
-                  ? tr(language, "24 Jam", "24-Hour")
-                  : tr(language, "12 Jam (AM/PM)", "12-Hour (AM/PM)")}{" "}
-                <ChevronRight className="w-4 h-4" />
+                  ? t("24 Jam", "24-Hour")
+                  : t("12 Jam (AM/PM)", "12-Hour (AM/PM)")}
+                <ChevronRight size={17} />
               </span>
             </button>
           </div>
-        </div>
+        </section>
 
         {/* Section 2: Data & Privasi */}
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2 px-1">
-            {tr(language, "Data & Privasi", "Data & Privacy")}
-          </p>
-          <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+        <section>
+          <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+            {t("Data & Privasi", "Data & Privacy")}
+          </h2>
+          <div className="divide-y divide-slate-200 dark:divide-zinc-800">
             <button
               type="button"
               onClick={() => setShowPrivacyModal(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <Shield className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Privasi & Izin Aplikasi", "Privacy & Permissions")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <Shield size={18} className={accent} />
+                {t("Privasi & Izin Aplikasi", "Privacy & Permissions")}
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
+              <ChevronRight size={17} className={muted} />
             </button>
 
             <button
               type="button"
               onClick={() => setShowResetModal(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <Trash2 className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <Trash2 size={18} className={accent} />
+                {t("Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
               </span>
-              <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
-                {tr(language, "Lokal", "Local")} <ChevronRight className="w-4 h-4" />
+              <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${muted}`}>
+                {t("Lokal", "Local")}
+                <ChevronRight size={17} />
               </span>
             </button>
           </div>
-        </div>
+        </section>
 
         {/* Section 3: Bantuan & Informasi */}
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2 px-1">
-            {tr(language, "Bantuan & Informasi", "Help & Information")}
-          </p>
-          <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+        <section>
+          <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+            {t("Bantuan & Informasi", "Help & Information")}
+          </h2>
+          <div className="divide-y divide-slate-200 dark:divide-zinc-800">
             <button
               type="button"
               onClick={() => setShowFaqModal(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <HelpCircle className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <HelpCircle size={18} className={accent} />
+                {t("Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
+              <ChevronRight size={17} className={muted} />
             </button>
 
             <button
@@ -621,56 +648,53 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 setFeedbackText("");
                 setShowFeedbackModal(true);
               }}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <MessageSquare className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Beri Masukan", "Send Feedback")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <MessageSquare size={18} className={accent} />
+                {t("Beri Masukan", "Send Feedback")}
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
+              <ChevronRight size={17} className={muted} />
             </button>
 
             <button
               type="button"
               onClick={() => setShowPrivacyModal(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <FileText className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <FileText size={18} className={accent} />
+                {t("Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
+              <ChevronRight size={17} className={muted} />
             </button>
 
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+              className={listRow}
             >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <Info className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Tentang Jadwalin", "About Jadwalin")}
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <Info size={18} className={accent} />
+                {t("Tentang Jadwalin", "About Jadwalin")}
               </span>
-              <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
-                v1.0.0 <ChevronRight className="w-4 h-4" />
+              <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${muted}`}>
+                v1.0.0
+                <ChevronRight size={17} />
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={replaySplash}
-              className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-3 font-semibold">
-                <RotateCcw className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                {tr(language, "Putar Ulang Animasi Splash", "Replay Splash Animation")}
+            <button type="button" onClick={replaySplash} className={listRow}>
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <RotateCcw size={18} className={accent} />
+                {t("Putar Ulang Animasi Splash", "Replay Splash Animation")}
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
+              <ChevronRight size={17} className={muted} />
             </button>
           </div>
-        </div>
+        </section>
 
-        <p className="text-center text-[11px] text-slate-400 dark:text-zinc-500 pt-2">
+        <p className={`text-center text-xs pb-2 ${muted}`}>
           Jadwalin — Your Academic Life, Organized.
         </p>
 
@@ -688,33 +712,30 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <BottomSheet
           open={showFaqModal}
           onClose={() => setShowFaqModal(false)}
-          title={tr(language, "Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
-          badge={tr(language, "Panduan Cepat", "Quick Guide")}
+          title={t("Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
+          badge={t("Panduan Cepat", "Quick Guide")}
         >
-          <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+          <div className="space-y-4 text-sm leading-relaxed text-slate-700 dark:text-zinc-300">
             <div>
-              <p className="font-bold text-slate-900 dark:text-zinc-50">
-                {tr(
-                  language,
+              <p className="font-semibold text-slate-900 dark:text-zinc-50">
+                {t(
                   "Apakah Jadwalin perlu login akun LMS Elena?",
                   "Does Jadwalin require my LMS (Elena) password?"
                 )}
               </p>
-              <p className="text-slate-500 dark:text-zinc-400 mt-0.5">
-                {tr(
-                  language,
+              <p className={`mt-1 text-xs ${muted}`}>
+                {t(
                   "Tidak. Demi keamanan privasi, Jadwalin menggunakan tautan langsung ke Elena, impor kalender .ics, Kode Kelas, dan Alin AI.",
                   "No. For privacy and security, Jadwalin uses direct Elena links, .ics calendar import, Class Codes, and Alin AI."
                 )}
               </p>
             </div>
             <div>
-              <p className="font-bold text-slate-900 dark:text-zinc-50">
-                {tr(language, "Di mana data saya disimpan?", "Where is my data stored?")}
+              <p className="font-semibold text-slate-900 dark:text-zinc-50">
+                {t("Di mana data saya disimpan?", "Where is my data stored?")}
               </p>
-              <p className="text-slate-500 dark:text-zinc-400 mt-0.5">
-                {tr(
-                  language,
+              <p className={`mt-1 text-xs ${muted}`}>
+                {t(
                   "Pada versi MVP Pameran ini, seluruh data tersimpan lokal di perangkat Anda (localStorage).",
                   "In this Exhibition MVP version, all data is stored locally on your device (localStorage)."
                 )}
@@ -726,17 +747,16 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <BottomSheet
           open={showFeedbackModal}
           onClose={() => setShowFeedbackModal(false)}
-          title={tr(language, "Beri Masukan", "Send Feedback")}
-          badge={tr(language, "Pameran Jadwalin", "Jadwalin Exhibition")}
+          title={t("Beri Masukan", "Send Feedback")}
+          badge={t("Pameran Jadwalin", "Jadwalin Exhibition")}
         >
           {feedbackSent ? (
             <div className="py-4 text-center space-y-2">
-              <p className="text-sm font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                {tr(language, "Terima kasih atas masukanmu!", "Thank you for your feedback!")}
+              <p className={`text-sm font-bold ${accent}`}>
+                {t("Terima kasih atas masukanmu!", "Thank you for your feedback!")}
               </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
-                {tr(
-                  language,
+              <p className={`text-xs ${muted}`}>
+                {t(
                   "Saranmu sangat membantu pengembangan Jadwalin selanjutnya.",
                   "Your suggestions help improve future versions of Jadwalin."
                 )}
@@ -755,18 +775,17 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 required
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder={tr(
-                  language,
+                placeholder={t(
                   "Tulis kesan atau saran fitur untuk Jadwalin...",
                   "Write your feedback or feature suggestions for Jadwalin..."
                 )}
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+                className="w-full rounded-xl bg-slate-100 p-3.5 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
               />
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+                className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
               >
-                {tr(language, "Kirim Masukan", "Submit Feedback")}
+                {t("Kirim Masukan", "Submit Feedback")}
               </button>
             </form>
           )}
@@ -775,12 +794,11 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <BottomSheet
           open={showResetModal}
           onClose={() => setShowResetModal(false)}
-          title={tr(language, "Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
-          badge={tr(language, "Penyimpanan Lokal", "Local Storage")}
+          title={t("Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
+          badge={t("Penyimpanan Lokal", "Local Storage")}
         >
-          <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-4">
-            {tr(
-              language,
+          <p className={`text-sm leading-relaxed mb-4 ${muted}`}>
+            {t(
               "Tindakan ini akan mengembalikan tugas, jadwal, dan kelas pada akun ini ke kondisi awal.",
               "This action will reset tasks, schedules, and classes on this account back to their initial state."
             )}
@@ -791,234 +809,232 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               resetCurrentUserData();
               setShowResetModal(false);
             }}
-            className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
+            className="h-11 w-full rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm cursor-pointer"
           >
-            {tr(language, "Ya, Reset Data Akun Ini", "Yes, Reset Account Data")}
+            {t("Ya, Reset Data Akun Ini", "Yes, Reset Account Data")}
           </button>
         </BottomSheet>
       </div>
     );
   }
 
-  /* ---------- Main Profil View ---------- */
+  /* ---------- Main Profil View (aligned with Home / Tugas / Jadwal editorial style) ---------- */
   return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
-      <h1 className="text-center text-base font-bold tracking-tight">
-        {tr(language, "Profil", "Profile")}
-      </h1>
-
-      {/* Identity Row */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <button
-            type="button"
-            onClick={openEdit}
-            className="relative shrink-0 cursor-pointer group"
-            title="Ganti foto profil"
-          >
-            {currentUser?.avatarUrl ? (
-              <img
-                src={currentUser.avatarUrl}
-                alt={currentUser.name}
-                className="h-14 w-14 rounded-full object-cover border border-slate-200 dark:border-white/10"
-              />
-            ) : (
-              <div className="h-14 w-14 rounded-full bg-[#F5A623] text-zinc-950 font-extrabold text-xl flex items-center justify-center">
-                {initial}
-              </div>
-            )}
-            <span className="absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-full bg-[#0F766E] text-white flex items-center justify-center ring-2 ring-[#F8FAFC] dark:ring-[#09090B]">
-              <Camera className="w-2.5 h-2.5" />
-            </span>
-          </button>
-          <div className="min-w-0">
-            <p className="text-lg font-extrabold text-slate-900 dark:text-zinc-50 truncate">
-              {currentUser?.name}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-              {currentUser?.major} · Semester {currentUser?.semester}
-            </p>
-          </div>
+    <div className="px-5 min-[375px]:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] space-y-6">
+      {/* Left-aligned large header matching Tugas & Jadwal */}
+      <header className="flex items-center gap-2">
+        <div className="mr-auto min-w-0">
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight">
+            {t("Profil", "Profile")}
+          </h1>
+          <p className={`mt-1 text-[13px] truncate ${muted}`}>
+            {currentUser?.major} · Semester {currentUser?.semester}
+          </p>
         </div>
         <button
           type="button"
           onClick={openEdit}
-          className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] hover:underline shrink-0 cursor-pointer"
+          aria-label={t("Edit profil", "Edit profile")}
+          className={`${iconBtn} bg-teal-50 text-teal-brand hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-400 dark:hover:bg-teal-400/20`}
         >
-          {tr(language, "Edit profil", "Edit profile")}
+          <Pencil size={18} />
         </button>
-      </div>
+      </header>
 
-      {/* Ringkasan Akademik */}
-      <div>
-        <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50 mb-3">
-          {tr(language, "Ringkasan akademik", "Academic summary")}
+      {/* Clean Identity Row */}
+      <section className="flex items-center gap-3.5">
+        <button
+          type="button"
+          onClick={openEdit}
+          className="relative shrink-0 cursor-pointer"
+          title={t("Ganti foto profil", "Change profile photo")}
+        >
+          {currentUser?.avatarUrl ? (
+            <img
+              src={currentUser.avatarUrl}
+              alt={currentUser.name}
+              className="size-15 rounded-full object-cover ring-1 ring-slate-200 dark:ring-zinc-800"
+            />
+          ) : (
+            <div className="size-15 rounded-full bg-amber-brand text-zinc-950 font-bold text-xl grid place-items-center">
+              {initial}
+            </div>
+          )}
+          <span className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full bg-teal-brand text-white ring-2 ring-white dark:ring-[#09090B]">
+            <Camera size={11} />
+          </span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-[18px] font-bold leading-snug tracking-tight truncate">
+            {currentUser?.name}
+          </p>
+          <p className={`text-[13px] truncate ${muted}`}>
+            {currentUser?.email}
+          </p>
+        </div>
+      </section>
+
+      {/* Framed White Academic Summary Box */}
+      <section
+        aria-label={t("Ringkasan akademik", "Academic summary")}
+        className="grid grid-cols-3 divide-x divide-slate-200 rounded-2xl border border-slate-200 bg-white py-4 shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-[#18181B]"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab("tugas")}
+          className="flex flex-col items-center px-2 text-center cursor-pointer group"
+        >
+          <span className={`text-[22px] font-bold leading-none tabular-nums ${accent}`}>
+            {stats.done}
+          </span>
+          <span className={`mt-1.5 text-xs font-medium group-hover:underline ${muted}`}>
+            {t("Selesai", "Done")}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("tugas")}
+          className="flex flex-col items-center px-2 text-center cursor-pointer group"
+        >
+          <span className="text-[22px] font-bold leading-none tabular-nums text-slate-900 dark:text-zinc-50">
+            {stats.active}
+          </span>
+          <span className={`mt-1.5 text-xs font-medium group-hover:underline ${muted}`}>
+            {t("Tugas aktif", "Active")}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("jadwal")}
+          className="flex flex-col items-center px-2 text-center cursor-pointer group"
+        >
+          <span className="text-[22px] font-bold leading-none tabular-nums text-slate-900 dark:text-zinc-50">
+            {stats.todayClasses}
+          </span>
+          <span className={`mt-1.5 text-xs font-medium group-hover:underline ${muted}`}>
+            {t("Kelas hari ini", "Today")}
+          </span>
+        </button>
+      </section>
+
+      {/* Clean Editorial Menu List */}
+      <section>
+        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+          {t("Menu", "Menu")}
         </h2>
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-xl bg-[#E3F6F3] dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] p-3.5">
-            <div className="flex items-center justify-between">
-              <p className="text-2xl font-extrabold text-[#0F766E] dark:text-[#14B8A6]">
-                {stats.done}
-              </p>
-              <span className="h-2 w-2 rounded-full bg-[#14B8A6]" />
-            </div>
-            <p className="text-xs font-medium text-slate-600 dark:text-zinc-400 mt-1">
-              {tr(language, "Tugas selesai", "Completed tasks")}
-            </p>
-          </div>
-
-          <div className="rounded-xl bg-[#FFEBEB] dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] p-3.5">
-            <div className="flex items-center justify-between">
-              <p className="text-2xl font-extrabold text-red-600 dark:text-red-400">
-                {stats.active}
-              </p>
-              <span className="h-2 w-2 rounded-full bg-red-500" />
-            </div>
-            <p className="text-xs font-medium text-slate-600 dark:text-zinc-400 mt-1">
-              {tr(language, "Belum selesai", "Remaining tasks")}
-            </p>
-          </div>
-
-          <div className="rounded-xl bg-[#FEF4D1] dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] p-3.5">
-            <div className="flex items-center justify-between">
-              <p className="text-2xl font-extrabold text-amber-700 dark:text-amber-400">
-                {stats.todayClasses}
-              </p>
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-            </div>
-            <p className="text-xs font-medium text-slate-600 dark:text-zinc-400 mt-1">
-              {tr(language, "Kelas hari ini", "Classes today")}
-            </p>
-          </div>
-
-          <div
-            onClick={onOpenWaModal}
-            className="rounded-xl bg-[#E6F7F4] dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] p-3.5 flex flex-col justify-between cursor-pointer"
+        <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+          <button
+            type="button"
+            onClick={() => {
+              setPassMsg(null);
+              setSubView("account");
+            }}
+            className={listRow}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-700 dark:text-zinc-400">
-                {tr(language, "Pengingat WA", "WA Reminder")}
-              </span>
+            <span className="inline-flex items-center gap-3.5 text-[15px] font-semibold">
+              <User size={19} className={accent} />
+              {t("Akun saya", "My account")}
+            </span>
+            <ChevronRight size={17} className={muted} />
+          </button>
+
+          <button type="button" onClick={onOpenNotifs} className={listRow}>
+            <span className="inline-flex items-center gap-3.5 text-[15px] font-semibold">
+              <Bell size={19} className={accent} />
+              {t("Notifikasi", "Notifications")}
+            </span>
+            <ChevronRight size={17} className={muted} />
+          </button>
+
+          <button type="button" onClick={onOpenWaModal} className={listRow}>
+            <span className="inline-flex items-center gap-3.5 text-[15px] font-semibold">
+              <MessageSquare size={19} className={accent} />
+              {t("Integrasi WhatsApp", "WhatsApp Integration")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <span
-                className={`h-5 w-9 rounded-full p-0.5 flex items-center transition-all ${
-                  currentUser?.waReminderEnabled
-                    ? "bg-[#0F766E] justify-end"
-                    : "bg-slate-300 dark:bg-zinc-700 justify-start"
+                className={`text-xs font-semibold ${
+                  currentUser?.waReminderEnabled ? accent : muted
                 }`}
               >
-                <span className="h-4 w-4 rounded-full bg-white shadow-xs" />
+                {waStatusShort}
               </span>
-            </div>
-            <p className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] mt-1">
-              {currentUser?.waReminderEnabled
-                ? tr(
-                    language,
-                    `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "id")} aktif`,
-                    `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "en")} active`
-                  )
-                : tr(language, "Belum aktif", "Inactive")}
-            </p>
-          </div>
+              <ChevronRight size={17} className={muted} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("kelas")}
+            className={listRow}
+          >
+            <span className="inline-flex items-center gap-3.5 text-[15px] font-semibold">
+              <Users size={19} className={accent} />
+              {t("Kelas & Grup saya", "My Classes & Groups")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`text-xs font-semibold tabular-nums ${muted}`}>
+                {academicData.classes.length}
+              </span>
+              <ChevronRight size={17} className={muted} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubView("settings")}
+            className={listRow}
+          >
+            <span className="inline-flex items-center gap-3.5 text-[15px] font-semibold">
+              <Settings size={19} className={accent} />
+              {t("Pengaturan", "Settings")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`text-xs font-semibold ${muted}`}>
+                {theme === "dark" ? t("Gelap", "Dark") : t("Terang", "Light")} ·{" "}
+                {language.toUpperCase()}
+              </span>
+              <ChevronRight size={17} className={muted} />
+            </span>
+          </button>
         </div>
-      </div>
+      </section>
 
-      {/* Menu List */}
-      <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+      {/* Keluar Button (with confirmation warning sheet) */}
+      <div className="pt-1">
         <button
           type="button"
-          onClick={() => {
-            setPassMsg(null);
-            setSubView("account");
-          }}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
+          onClick={() => setShowLogoutModal(true)}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500/10 text-sm font-semibold text-red-600 hover:bg-red-500/15 dark:text-red-400 transition-colors cursor-pointer"
         >
-          <span className="inline-flex items-center gap-3">
-            <User className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            {tr(language, "Akun saya", "My account")}
-          </span>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenNotifs}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-3">
-            <Bell className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            {tr(language, "Notifikasi", "Notifications")}
-          </span>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenWaModal}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-3">
-            <MessageSquare className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            {tr(language, "Integrasi WhatsApp", "WhatsApp Integration")}
-          </span>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("kelas")}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-3">
-            <Users className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            {tr(language, "Kelas & Grup saya", "My Classes & Groups")}
-          </span>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSubView("settings")}
-          className="w-full px-4 py-3.5 flex items-center justify-between text-sm font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-3">
-            <Settings className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            {tr(language, "Pengaturan", "Settings")}
-          </span>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
+          <LogOut size={17} />
+          {t("Keluar", "Log Out")}
         </button>
       </div>
-
-      {/* Keluar Button (opens confirmation warning first) */}
-      <button
-        type="button"
-        onClick={() => setShowLogoutModal(true)}
-        className="w-full py-3 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#18181B] text-slate-700 dark:text-zinc-200 hover:border-red-400/50 hover:text-red-600 dark:hover:text-red-400 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-      >
-        <LogOut className="w-4 h-4" /> {tr(language, "Keluar", "Log Out")}
-      </button>
 
       {/* Logout Confirmation BottomSheet */}
       <BottomSheet
         open={showLogoutModal}
         onClose={() => setShowLogoutModal(false)}
-        title={tr(language, "Konfirmasi Keluar", "Confirm Log Out")}
+        title={t("Konfirmasi Keluar", "Confirm Log Out")}
         badge={currentUser?.email}
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-            {tr(
-              language,
+          <p className={`text-sm leading-relaxed ${muted}`}>
+            {t(
               "Apakah Anda yakin ingin logout dari akun ini? Anda perlu masuk kembali untuk mengakses jadwal dan tugas Anda.",
               "Are you sure you want to log out of this account? You will need to sign in again to access your schedule and tasks."
             )}
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-2.5">
             <button
               type="button"
               onClick={() => setShowLogoutModal(false)}
-              className="flex-1 py-3 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-bold text-sm cursor-pointer"
+              className="h-11 flex-1 rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200/80 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 font-semibold text-sm cursor-pointer"
             >
-              {tr(language, "Batal", "Cancel")}
+              {t("Batal", "Cancel")}
             </button>
             <button
               type="button"
@@ -1026,15 +1042,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 setShowLogoutModal(false);
                 logout();
               }}
-              className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
+              className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm cursor-pointer"
             >
-              {tr(language, "Ya, Keluar", "Yes, Log Out")}
+              {t("Ya, Keluar", "Yes, Log Out")}
             </button>
           </div>
         </div>
       </BottomSheet>
 
-      {/* Edit Profile Modal (with Photo Upload) */}
+      {/* Edit Profile Modal */}
       <EditProfileModal
         open={showEditModal}
         onClose={() => setShowEditModal(false)}
@@ -1100,7 +1116,6 @@ function EditProfileModal({
       badge={email}
     >
       <form onSubmit={onSubmit} className="space-y-4">
-        {/* Avatar Uploader */}
         <div className="flex flex-col items-center gap-2.5">
           <input
             ref={avatarInputRef}
@@ -1113,10 +1128,10 @@ function EditProfileModal({
             <img
               src={editAvatar}
               alt="Foto profil"
-              className="h-20 w-20 rounded-full object-cover border-2 border-[#0F766E]/40"
+              className="size-20 rounded-full object-cover ring-2 ring-teal-brand/30"
             />
           ) : (
-            <div className="h-20 w-20 rounded-full bg-[#F5A623] text-zinc-950 font-extrabold text-2xl flex items-center justify-center">
+            <div className="size-20 rounded-full bg-amber-brand text-zinc-950 font-bold text-2xl grid place-items-center">
               {initial}
             </div>
           )}
@@ -1124,9 +1139,9 @@ function EditProfileModal({
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
-              className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1.5 cursor-pointer"
+              className={`h-9 px-3.5 rounded-full bg-teal-50 dark:bg-teal-400/10 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${accent}`}
             >
-              <Camera className="w-3.5 h-3.5" />{" "}
+              <Camera size={14} />
               {editAvatar
                 ? tr(language, "Ganti Foto", "Change Photo")
                 : tr(language, "Unggah Foto", "Upload Photo")}
@@ -1135,7 +1150,7 @@ function EditProfileModal({
               <button
                 type="button"
                 onClick={() => setEditAvatar(null)}
-                className="px-3 py-1.5 rounded-lg bg-red-500/10 text-xs font-bold text-red-600 dark:text-red-400 cursor-pointer"
+                className="h-9 px-3.5 rounded-full bg-red-500/10 text-xs font-semibold text-red-600 dark:text-red-400 cursor-pointer"
               >
                 {tr(language, "Hapus", "Remove")}
               </button>
@@ -1144,7 +1159,7 @@ function EditProfileModal({
         </div>
 
         <div>
-          <label className="block text-xs font-bold mb-1">
+          <label className="block text-xs font-semibold mb-1.5">
             {tr(language, "Nama Lengkap", "Full Name")}
           </label>
           <input
@@ -1152,28 +1167,30 @@ function EditProfileModal({
             required
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            className={inputCls}
           />
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
           <div className="col-span-2">
-            <label className="block text-xs font-bold mb-1">
+            <label className="block text-xs font-semibold mb-1.5">
               {tr(language, "Program Studi", "Major")}
             </label>
             <input
               type="text"
               value={editMajor}
               onChange={(e) => setEditMajor(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">Semester</label>
+            <label className="block text-xs font-semibold mb-1.5">
+              Semester
+            </label>
             <select
               value={editSemester}
               onChange={(e) => setEditSemester(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+              className={inputCls}
             >
               {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
                 <option key={s} value={s}>
@@ -1186,7 +1203,7 @@ function EditProfileModal({
 
         <button
           type="submit"
-          className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+          className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
         >
           {tr(language, "Simpan Perubahan", "Save Changes")}
         </button>
@@ -1273,7 +1290,7 @@ function PrivacyPolicyModal({
       <button
         type="button"
         onClick={onClose}
-        className="mt-4 w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+        className="mt-4 h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
       >
         {tr(language, "Mengerti", "Got it")}
       </button>
@@ -1330,7 +1347,7 @@ function AboutModal({
       <button
         type="button"
         onClick={onClose}
-        className="mt-4 w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+        className="mt-4 h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
       >
         {tr(language, "Tutup", "Close")}
       </button>

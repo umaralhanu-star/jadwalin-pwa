@@ -204,10 +204,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const isSplash = !hydrated || screen === "splash";
+    const isWhiteTab =
+      screen === "app" &&
+      (activeTab === "tugas" || activeTab === "jadwal" || activeTab === "profil");
+
     const pageBg = isSplash
       ? "#0F766E"
       : theme === "dark"
       ? "#09090B"
+      : isWhiteTab
+      ? "#FFFFFF"
       : activeTab === "home" && screen === "app"
       ? "#FAFAFA"
       : "#F8FAFC";
@@ -220,6 +226,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : "#09090B"
       : screen === "app" && activeTab === "home"
       ? "#0F766E"
+      : isWhiteTab
+      ? "#FFFFFF"
       : screen === "intro" || screen === "login" || screen === "register"
       ? "#E5F7F4"
       : "#F8FAFC";
