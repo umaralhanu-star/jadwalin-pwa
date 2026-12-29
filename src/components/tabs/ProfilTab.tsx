@@ -89,6 +89,7 @@ function compressAvatarImage(file: File): Promise<string> {
 export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const {
     currentUser,
+    isCloudAccount,
     academicData,
     theme,
     setThemeMode,
@@ -130,6 +131,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [showDeleteAccModal, setShowDeleteAccModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [icsExportNotice, setIcsExportNotice] = useState<string | null>(null);
+  const [deleteAccErr, setDeleteAccErr] = useState<string | null>(null);
+  const [deletingAcc, setDeletingAcc] = useState(false);
 
   // Edit profile state
   const [editName, setEditName] = useState(currentUser?.name || "");
@@ -190,10 +193,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     e.target.value = "";
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editName.trim()) return;
-    updateCurrentUserProfile({
+    await updateCurrentUserProfile({
       name: editName.trim(),
       major: editMajor.trim() || "Bisnis Digital",
       semester: Number(editSemester) || 3,
@@ -202,10 +205,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     setShowEditModal(false);
   };
 
-  const handleChangeEmail = (e: React.FormEvent) => {
+  const handleChangeEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailMsg(null);
-    const res = changeEmail(newEmail, emailPass);
+    const res = await changeEmail(newEmail, emailPass);
     if (!res.ok) {
       setEmailMsg({
         type: "err",
@@ -214,17 +217,22 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     } else {
       setEmailMsg({
         type: "ok",
-        text: t("Alamat email berhasil diperbarui.", "Email address updated successfully."),
+        text:
+          res.notice ||
+          t(
+            "Alamat email berhasil diperbarui.",
+            "Email address updated successfully."
+          ),
       });
       setNewEmail("");
       setEmailPass("");
     }
   };
 
-  const handleChangePassword = (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPassMsg(null);
-    const res = changePassword(oldPass, newPass);
+    const res = await changePassword(oldPass, newPass);
     if (!res.ok) {
       setPassMsg({
         type: "err",
@@ -249,7 +257,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   };
 
   const providerLabel =
-    currentUser?.authProvider === "google_sim"
+    currentUser?.authProvider === "google"
+      ? "Google"
+      : currentUser?.authProvider === "google_sim"
       ? t("Google (Simulasi)", "Google (Demo)")
       : currentUser?.authProvider === "whatsapp_sim"
       ? t("WhatsApp (Simulasi)", "WhatsApp (Demo)")
@@ -471,10 +481,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           </form>
 
           <p className={`text-xs leading-relaxed ${muted}`}>
-            {t(
-              "Data tersimpan lokal di perangkatmu sesuai prinsip pelindungan data UU PDP No. 27/2022.",
-              "Data is stored locally on your device following data protection principles (UU PDP No. 27/2022)."
-            )}
+            {isCloudAccount
+              ? t(
+                  "Data tersimpan aman di Supabase Cloud (RLS aktif) sesuai prinsip pelindungan data UU PDP No. 27/2022.",
+                  "Data is stored securely in Supabase Cloud (RLS enabled) under UU PDP No. 27/2022 data protection principles."
+                )
+              : t(
+                  "Data tersimpan lokal di perangkatmu sesuai prinsip pelindungan data UU PDP No. 27/2022.",
+                  "Data is stored locally on your device following data protection principles (UU PDP No. 27/2022)."
+                )}
           </p>
         </section>
 
@@ -553,7 +568,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           </p>
           <button
             type="button"
-            onClick={() => setShowDeleteAccModal(true)}
+            onClick={() => {
+              setDeleteAccErr(null);
+              setShowDeleteAccModal(true);
+            }}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-500/10 hover:bg-red-500/15 text-sm font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer"
           >
             <Trash2 size={16} />
@@ -585,8 +603,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    resetCurrentUserData();
+                  onClick={async () => {
+                    await resetCurrentUserData();
                     setShowDeleteAccModal(false);
                   }}
                   className="h-11 flex-1 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
@@ -599,13 +617,19 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <div className="space-y-4">
               <p className={`text-sm leading-relaxed ${muted}`}>
                 {t(
-                  `Tindakan ini permanen dan tidak dapat dibatalkan. Akun "${currentUser?.name}" beserta seluruh tugas, jadwal, keanggotaan kelas/kelompok, dan chat Alin di perangkat ini akan dihapus sepenuhnya.`,
-                  `This action is permanent and cannot be undone. Account "${currentUser?.name}" and all of its tasks, schedules, class/group memberships, and Alin chats on this device will be completely erased.`
+                  `Tindakan ini permanen dan tidak dapat dibatalkan. Akun "${currentUser?.name}" beserta seluruh tugas, jadwal, foto profil, keanggotaan kelas/kelompok, dan chat Alin akan dihapus sepenuhnya.`,
+                  `This action is permanent and cannot be undone. Account "${currentUser?.name}" and all of its tasks, schedules, avatar, class/group memberships, and Alin chats will be completely erased.`
                 )}
               </p>
+              {deleteAccErr && (
+                <p className="rounded-xl bg-red-500/10 p-3 text-xs font-semibold text-red-600 dark:text-red-400">
+                  {deleteAccErr}
+                </p>
+              )}
               <div className="flex gap-2">
                 <button
                   type="button"
+                  disabled={deletingAcc}
                   onClick={() => setShowDeleteAccModal(false)}
                   className="h-11 flex-1 rounded-xl bg-slate-100 dark:bg-zinc-900 text-sm font-semibold cursor-pointer"
                 >
@@ -613,13 +637,29 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowDeleteAccModal(false);
-                    deleteCurrentAccount();
+                  disabled={deletingAcc}
+                  onClick={async () => {
+                    setDeleteAccErr(null);
+                    setDeletingAcc(true);
+                    try {
+                      const res = await deleteCurrentAccount();
+                      if (!res.ok) {
+                        setDeleteAccErr(
+                          res.error ||
+                            t("Gagal menghapus akun.", "Failed to delete account.")
+                        );
+                      } else {
+                        setShowDeleteAccModal(false);
+                      }
+                    } finally {
+                      setDeletingAcc(false);
+                    }
                   }}
-                  className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                 >
-                  {t("Ya, Hapus Akun", "Yes, Delete Account")}
+                  {deletingAcc
+                    ? t("Menghapus...", "Deleting...")
+                    : t("Ya, Hapus Akun", "Yes, Delete Account")}
                 </button>
               </div>
             </div>
@@ -856,7 +896,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 {t("Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
               </span>
               <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${muted}`}>
-                {t("Lokal", "Local")}
+                {isCloudAccount ? "Cloud" : t("Lokal", "Local")}
                 <ChevronRight size={17} />
               </span>
             </button>
@@ -943,7 +983,11 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           open={showResetModal}
           onClose={() => setShowResetModal(false)}
           title={t("Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
-          badge={t("Penyimpanan Lokal", "Local Storage")}
+          badge={
+            isCloudAccount
+              ? "Supabase Cloud"
+              : t("Penyimpanan Lokal", "Local Storage")
+          }
         >
           <p className={`text-sm leading-relaxed mb-4 ${muted}`}>
             {t(
@@ -953,8 +997,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           </p>
           <button
             type="button"
-            onClick={() => {
-              resetCurrentUserData();
+            onClick={async () => {
+              await resetCurrentUserData();
               setShowResetModal(false);
             }}
             className="h-11 w-full rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm cursor-pointer"
@@ -1197,7 +1241,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               type="button"
               onClick={() => {
                 setShowLogoutModal(false);
-                logout();
+                void logout();
               }}
               className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm cursor-pointer"
             >

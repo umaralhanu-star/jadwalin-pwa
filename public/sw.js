@@ -1,4 +1,4 @@
-const CACHE_NAME = "jadwalin-pwa-v4";
+const CACHE_NAME = "jadwalin-pwa-v5";
 const PRECACHE_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -40,8 +40,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API calls (Alin AI must always hit network)
-  if (url.pathname.startsWith("/api/")) return;
+  // Never cache API calls or Supabase Auth PKCE callbacks
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
 
   // Navigation requests: Network-first, fallback to cached shell
   if (request.mode === "navigate") {

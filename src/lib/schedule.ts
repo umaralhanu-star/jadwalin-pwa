@@ -139,11 +139,16 @@ export function migrateCalendar(data: UserAcademicData, demo: boolean): UserAcad
   return { ...data, events: demo ? sttnfEvents : [], schedules: [...data.schedules, ...missing] };
 }
 
-// randomUUID may be unavailable on an HTTP preview over a local network.
+// randomUUID may be unavailable on an HTTP preview over a local network; fallback still produces valid RFC-4122 UUIDv4.
 export function agendaId() {
-  return (
-    globalThis.crypto?.randomUUID?.() ?? "agenda_" + Date.now() + "_" + Math.random().toString(36).slice(2)
-  );
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 export function reminderDate(key: string, today: string) {

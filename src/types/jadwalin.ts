@@ -23,7 +23,7 @@ export interface UserAccount {
   major: string;
   semester: number;
   passwordHash: string;
-  authProvider: "email" | "google_sim" | "whatsapp_sim";
+  authProvider: "email" | "google" | "google_sim" | "whatsapp_sim";
   avatarUrl?: string;
   waNumber?: string;
   waReminderEnabled: boolean;
@@ -72,6 +72,7 @@ export interface AcademicEvent {
   notes?: string;
   originalRange?: string;
   reviewNote?: string;
+  externalUid?: string;
 }
 
 export interface ScheduleItem {

@@ -4,11 +4,11 @@
 - **Nama Produk:** Jadwalin (*Personal Academic Management System*)
 - **Prinsip Inti:** Collect, Organize, Remind
 - **Jenis Aplikasi:** Mobile-First Progressive Web App (PWA) untuk pameran dan penggunaan harian mahasiswa (akses via QR Code, mendukung *Add to Home Screen* / WebAPK layar penuh di Android & iOS).
-- **Tech Stack:** Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 + Framer Motion + Lucide Icons.
+- **Tech Stack:** Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 + Framer Motion + Lucide Icons + Supabase (`@supabase/supabase-js` & `@supabase/ssr`).
 - **PWA Assets & Native-Like Feel:**
   - `manifest.webmanifest` (`display: standalone`, `viewportFit: "cover"`, sinkronisasi warna `html`/`body`/`theme-color` dinamis untuk Light & Dark Mode agar bebas celah putih di area sistem).
   - Ikon aplikasi PWA khusus berupa huruf **"J" putih polos dengan titik bintang kuning (`#F5A623`)** di atas latar teal solid (`#0F766E`): `public/icon.svg`, `icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, dan `apple-touch-icon.png` (dengan *cache-busting* `?v=3` serta header `Cache-Control: public, max-age=0, must-revalidate` di `next.config.ts`).
-  - Service Worker (`public/sw.js`, cache `jadwalin-pwa-v4`) untuk *pre-cache* & *offline shell*, serta banner instalasi 1-klik (`PwaInstallBanner`).
+  - Service Worker (`public/sw.js`, cache `jadwalin-pwa-v5`) untuk *pre-cache* & *offline shell* (mengecualikan `/api/` dan `/auth/`), serta banner instalasi 1-klik (`PwaInstallBanner`).
   - **Navigasi Tombol Back Bawaan Smartphone:** Dikelola lewat `src/lib/backNavigation.tsx` (*priority LIFO stack* untuk menutup modal/sub-halaman/tab secara berurutan, aman saat *Putar Ulang Splash*, serta toast konfirmasi *double-back* untuk keluar aplikasi).
 - **Repository & Live URL:**
   - **GitHub:** `https://github.com/umaralhanu-star/jadwalin-pwa`
@@ -48,10 +48,9 @@
 ---
 
 ## 3. Fitur Utama yang Sudah Terbangun (MVP v1.5 — Live)
-- **Autentikasi & Deteksi Email (`localStorage` Multi-Akun):**
-  - Halaman **Masuk** & **Daftar** dengan deteksi email otomatis (normalisasi huruf kecil, pesan ramah + tombol pintas pindah Masuk/Daftar).
-  - Fitur **Lupa Kata Sandi** (reset lokal) dan **Simulasi Interaktif Google & WhatsApp** (login WA otomatis menghubungkan nomor ke Pengingat WhatsApp) dalam modal *floating*.
-  - **Akun baru dimulai kosong bersih** dengan *guided empty state*; tersedia 1 akun demo bawaan (`zidan29940038@student.nurulfikri.ac.id` / `demo123`, Bisnis Digital Sem 1, data kelas & ujian selaras penuh).
+- **Autentikasi Hybrid Cloud & Demo Sandbox (`Supabase Auth` + `localStorage` Demo):**
+  - Halaman **Masuk** & **Daftar** terhubung ke **Supabase Auth** (**Email & Password** + **Google OAuth PKCE** via `/auth/callback`), dilengkapi fitur **Lupa Kata Sandi** (`resetPasswordForEmail` + modal pemulihan sandi baru) dan pratinjau cepat WhatsApp.
+  - **Akun baru dimulai kosong bersih** di Supabase Cloud dengan *guided empty state* (+ tombol 1-klik muat kalender akademik STT NF di tab Jadwal); tersedia tombol 1-klik **Akun Demo Pameran (`Zidan` / `demo123`)** yang berjalan di *local sandbox* agar aman dicoba banyak pengunjung pameran serentak tanpa saling menimpa data cloud.
 - **Beranda (`Home`):**
   - Header teal dengan logo `Jadwalin` (`md`), tombol **Notifikasi** di pojok kanan atas lengkap dengan indikator *unread*, efek musiman `HeaderSnow`, sapaan personal, dan *search bar*.
   - **Banner "Tanya Alin AI"** dengan **efek cahaya berpendar kuning emas 3-lapis (*golden shimmer*)** dari kiri ke kanan serta ikon chat bulat (`MessageCircle`).
@@ -108,9 +107,10 @@
   - Project Supabase **`jadwalin-pwa`** (`opsxmmgkcrafxjurbmmi`, region `ap-southeast-1`, Postgres 17) sudah dibuat dan diverifikasi E2E secara transaksional (*0 unindexed FK*, *0 critical security advisor*).
   - **4 Migrasi Terpasang:** 13 tabel inti (`profiles` termasuk `wa_reminder_hours_before` & `language`, `classes`, `class_members`, `schedules`, `tasks`, `task_user_status`, `class_announcements`, `study_groups`, `study_group_members`, `notifications`, `alin_messages`, `wa_reminder_logs`, `feedback`), trigger otomatis, 4 RPC aman (`join_class_by_code`, `join_study_group_by_code`, `get_class_members`, `get_study_group_members`), RLS penuh, Storage bucket `avatars` (batas 2MB + Storage RLS), serta 10 tabel aktif di `supabase_realtime`.
   - *Catatan Arsitektur:* **Clerk & Neon tidak diperlukan** karena sudah tercakup penuh oleh Supabase Auth & Postgres; **Resend** bersifat opsional hanya jika di masa depan pengiriman email verifikasi/reset melebihi batas SMTP bawaan Supabase.
-- [ ] **Tahap 5A.2 (Integrasi Next.js ↔ Supabase Auth, Database, Storage & Realtime):**
-  - Migrasi skema ke-5 (`v15_sync_extensions`): menambah tabel `academic_events` (RLS + Realtime), kolom ujian/tanggal/pengecualian di `schedules`, `private_notes` di `tasks` & `task_user_status`, `workspace_url`/`subtasks`/`member_count_target` di `study_groups`, `category`/`attachment_name` di `feedback`, serta `snow_mode` & `notifs_last_read_at` di `profiles`.
-  - Memasang `@supabase/supabase-js` & `@supabase/ssr`, mengonfigurasi env var lokal & Vercel, serta menyambungkan Auth, Database, Storage `avatars`, dan Realtime lintas HP dengan tetap mempertahankan 1-klik akun demo pameran.
+- [x] **Tahap 5A.2 (Integrasi Next.js ↔ Supabase Auth, Database, Storage & Realtime — Selesai & Terverifikasi):**
+  - Migrasi skema ke-5 (`v15_sync_extensions`): tabel baru `academic_events` (RLS + Realtime, total **14 tabel** & **11 tabel Realtime**), kolom `schedule_type`/`event_date`/`exam_type`/`class_code`/`effective_from`/`effective_until`/`exceptions`/`link` di `schedules`, `private_notes` di `tasks` & `task_user_status`, `author_name` + trigger otomatis di `class_announcements`, `workspace_url`/`subtasks`/`member_count_target` di `study_groups`, `category`/`attachment_name` di `feedback`, indeks idempotency `wa_reminder_logs`, serta `snow_mode`/`notifs_last_read_at`/`privacy_accepted` + trigger sinkronisasi email di `profiles`.
+  - Paket `@supabase/supabase-js` & `@supabase/ssr` terpasang (versi terkunci), lengkap dengan `src/lib/supabase/{client,server,admin,mappers,repository,database.types}.ts`, `src/middleware.ts` (`getClaims()` + CDN cache headers), `/auth/callback` (PKCE), dan `/api/account/delete` (`getUser()` + Storage cleanup + `admin.deleteUser()` sesuai UU PDP).
+  - `AppContext` Hybrid Engine (Optimistic UI + Supabase Realtime lintas perangkat + 1-klik Local Sandbox untuk Akun Demo `Zidan`), upload foto profil terkompresi ke Storage bucket `avatars`, dan sinkronisasi riwayat chat Alin ke `alin_messages`.
 - [ ] **Tahap 5B (Bot WhatsApp Aktif):**
   - Implementasi endpoint `/api/whatsapp/send-test` (uji kirim pesan WA asli saat demo) dan **Vercel Cron Job** `/api/cron/wa-reminder` yang membaca preferensi `wa_reminder_hours_before` per pengguna (**48 jam / 24 jam / 12 jam** sebelum deadline) serta mencatat log ke tabel `wa_reminder_logs`.
   - Pilihan provider: **Meta WhatsApp Cloud API (resmi)** untuk demo juri atau **Gateway WA (mis. Fonnte)** agar semua pengunjung pameran bisa langsung menerima pesan WA di HP masing-masing.

@@ -20,6 +20,16 @@ import { ScheduleReview, type ScheduleDraft } from "../schedule/ScheduleReview";
 import { toLocalDatetimeInput } from "@/lib/dateUtils";
 import { tr } from "@/lib/i18n";
 import { safeReadJSON, safeWriteJSON, STORAGE_KEYS } from "@/lib/storage";
+import {
+  createClient as createSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
+import { generateUuid } from "@/lib/supabase/mappers";
+import {
+  clearCloudAlinHistory,
+  fetchCloudAlinHistory,
+  upsertCloudAlinMessage,
+} from "@/lib/supabase/repository";
 
 
 interface AlinModalProps {
@@ -117,7 +127,8 @@ export function AlinModal({
   onNavigateToSchedule,
 }: AlinModalProps) {
   useBackHandler(open, onClose, 100);
-  const { currentUser, academicData, language, addTask } = useApp();
+  const { currentUser, isCloudAccount, academicData, language, addTask } =
+    useApp();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -135,11 +146,27 @@ export function AlinModal({
       setMessages([]);
       return;
     }
-    const chatKey = `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`;
+    const uid = currentUser.id;
+    const chatKey = `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${uid}`;
     const stored = safeReadJSON<ChatMessage[]>(chatKey, []);
-    hydratedUserRef.current = currentUser.id;
+    hydratedUserRef.current = uid;
     setMessages(stored);
-  }, [currentUser?.id]);
+
+    if (isCloudAccount && isSupabaseConfigured()) {
+      let active = true;
+      const supabase = createSupabaseBrowserClient();
+      void fetchCloudAlinHistory(supabase, uid).then((cloudMsgs) => {
+        if (!active || hydratedUserRef.current !== uid) return;
+        if (cloudMsgs.length > 0) {
+          setMessages(cloudMsgs);
+          safeWriteJSON(chatKey, cloudMsgs);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [currentUser?.id, isCloudAccount]);
 
   useEffect(() => {
     if (!currentUser?.id || hydratedUserRef.current !== currentUser.id) return;
@@ -196,6 +223,10 @@ export function AlinModal({
       window.localStorage.removeItem(
         `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`
       );
+      if (isCloudAccount && isSupabaseConfigured()) {
+        const supabase = createSupabaseBrowserClient();
+        void clearCloudAlinHistory(supabase, currentUser.id);
+      }
     }
   };
 
@@ -208,7 +239,7 @@ export function AlinModal({
     const currentMime = imageMime;
 
     const userMsg: ChatMessage = {
-      id: `u_${Date.now()}`,
+      id: generateUuid(),
       role: "user",
       text:
         textToSend ||
@@ -226,6 +257,14 @@ export function AlinModal({
     }));
 
     setMessages((prev) => [...prev, userMsg]);
+    if (currentUser?.id && isCloudAccount && isSupabaseConfigured()) {
+      const supabase = createSupabaseBrowserClient();
+      void upsertCloudAlinMessage(supabase, currentUser.id, {
+        id: userMsg.id,
+        role: "user",
+        text: userMsg.text,
+      });
+    }
     setInput("");
     clearImage();
     setLoading(true);
@@ -276,7 +315,7 @@ export function AlinModal({
       const data = await res.json();
 
       const aiMsg: ChatMessage = {
-        id: `a_${Date.now()}`,
+        id: generateUuid(),
         role: "model",
         text:
           data.reply ||
@@ -306,6 +345,14 @@ export function AlinModal({
       }
 
       setMessages((prev) => [...prev, aiMsg]);
+      if (currentUser?.id && isCloudAccount && isSupabaseConfigured()) {
+        const supabase = createSupabaseBrowserClient();
+        void upsertCloudAlinMessage(supabase, currentUser.id, {
+          id: aiMsg.id,
+          role: "model",
+          text: aiMsg.text,
+        });
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -348,21 +395,32 @@ export function AlinModal({
       elenaUrl: draft.elenaUrl.trim() || "https://elena.nurulfikri.ac.id",
       description: draft.description.trim() || undefined,
     });
+    const savedLabel = tr(
+      language,
+      `Tugas "${draft.title}" tersimpan ke tab Tugas.`,
+      `Task "${draft.title}" saved to Tasks.`
+    );
+    const savedAction = { type: "tugas" as const };
     setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId
-          ? {
-              ...m,
-              taskDraft: undefined,
-              savedLabel: tr(
-                language,
-                `Tugas "${draft.title}" tersimpan ke tab Tugas.`,
-                `Task "${draft.title}" saved to Tasks.`
-              ),
-              savedAction: { type: "tugas" },
-            }
-          : m
-      )
+      prev.map((m) => {
+        if (m.id !== msgId) return m;
+        if (currentUser?.id && isCloudAccount && isSupabaseConfigured()) {
+          const supabase = createSupabaseBrowserClient();
+          void upsertCloudAlinMessage(supabase, currentUser.id, {
+            id: m.id,
+            role: m.role,
+            text: m.text,
+            savedLabel,
+            savedAction,
+          });
+        }
+        return {
+          ...m,
+          taskDraft: undefined,
+          savedLabel,
+          savedAction,
+        };
+      })
     );
   };
 
@@ -592,29 +650,49 @@ export function AlinModal({
                                       localDate()
                                     ) || undefined
                                   : undefined);
+                              const savedLabel = n
+                                ? tr(
+                                    language,
+                                    n + " agenda disimpan.",
+                                    n + " entries saved."
+                                  )
+                                : tr(
+                                    language,
+                                    "Draf dibatalkan.",
+                                    "Draft discarded."
+                                  );
+                              const savedAction = n
+                                ? { type: "jadwal" as const, date: targetDate }
+                                : undefined;
                               setMessages((prev) =>
-                                prev.map((m) =>
-                                  m.id === msg.id
-                                    ? {
-                                        ...m,
-                                        scheduleDrafts: undefined,
-                                        savedLabel: n
-                                          ? tr(
-                                              language,
-                                              n + " agenda disimpan.",
-                                              n + " entries saved."
-                                            )
-                                          : tr(
-                                              language,
-                                              "Draf dibatalkan.",
-                                              "Draft discarded."
-                                            ),
-                                        savedAction: n
-                                          ? { type: "jadwal", date: targetDate }
-                                          : undefined,
+                                prev.map((m) => {
+                                  if (m.id !== msg.id) return m;
+                                  if (
+                                    currentUser?.id &&
+                                    isCloudAccount &&
+                                    isSupabaseConfigured()
+                                  ) {
+                                    const supabase =
+                                      createSupabaseBrowserClient();
+                                    void upsertCloudAlinMessage(
+                                      supabase,
+                                      currentUser.id,
+                                      {
+                                        id: m.id,
+                                        role: m.role,
+                                        text: m.text,
+                                        savedLabel,
+                                        savedAction,
                                       }
-                                    : m
-                                )
+                                    );
+                                  }
+                                  return {
+                                    ...m,
+                                    scheduleDrafts: undefined,
+                                    savedLabel,
+                                    savedAction,
+                                  };
+                                })
                               );
                             }}
                           />

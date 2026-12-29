@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -11,12 +11,13 @@ import {
   EyeOff,
   FileText,
   KeyRound,
+  Loader2,
   MessageSquare,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
-import { useApp } from "@/context/AppContext";
+import { AuthResult, useApp } from "@/context/AppContext";
 import { JadwalinLogo } from "@/components/brand/JadwalinLogo";
 import { useBackHandler } from "@/lib/backNavigation";
 import { tr } from "@/lib/i18n";
@@ -56,39 +57,77 @@ export function LoginScreen() {
     setPrefilledEmail,
     setScreen,
     language,
+    authErrorNotice,
+    clearAuthErrorNotice,
+    recoveryMode,
+    dismissRecoveryMode,
+    completePasswordRecovery,
     loginWithEmail,
-    resetLocalPassword,
-    loginWithGoogleSim,
+    requestPasswordReset,
+    loginWithDemoAccount,
+    loginWithGoogleOAuth,
     loginWithWhatsAppSim,
   } = useApp();
 
   const [email, setEmail] = useState(prefilledEmail);
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
-  const [error, setError] = useState<{ msg: string; code?: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState<{ msg: string; code?: string } | null>(
+    null
+  );
 
-  const [activeModal, setActiveModal] = useState<
-    null | "google" | "whatsapp" | "forgot"
-  >(null);
+  const [activeModal, setActiveModal] = useState<null | "whatsapp" | "forgot">(
+    null
+  );
 
   useEffect(() => {
     if (prefilledEmail) setEmail(prefilledEmail);
   }, [prefilledEmail]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
-    const res = loginWithEmail(email, password);
+    clearAuthErrorNotice();
+    setSubmitting(true);
+    try {
+      const res = await loginWithEmail(email, password);
+      if (!res.ok) {
+        setError({
+          msg: res.error || tr(language, "Gagal masuk.", "Sign in failed."),
+          code: res.code,
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleOAuth = async () => {
+    if (googleLoading) return;
+    setError(null);
+    clearAuthErrorNotice();
+    setGoogleLoading(true);
+    const res = await loginWithGoogleOAuth();
     if (!res.ok) {
+      setGoogleLoading(false);
       setError({
-        msg: res.error || tr(language, "Gagal masuk.", "Sign in failed."),
-        code: res.code,
+        msg:
+          res.error ||
+          tr(
+            language,
+            "Gagal menghubungkan ke Google OAuth.",
+            "Failed to start Google sign-in."
+          ),
       });
     }
   };
 
   const goToRegister = (withEmail?: string) => {
     if (withEmail) setPrefilledEmail(withEmail);
+    clearAuthErrorNotice();
     setScreen("register");
   };
 
@@ -102,13 +141,34 @@ export function LoginScreen() {
             {tr(language, "Masuk", "Log In")}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {tr(language, "Kelola tugas dan jadwal kuliahmu", "Manage your tasks and class schedules")}
+            {tr(
+              language,
+              "Kelola tugas dan jadwal kuliahmu lintas perangkat",
+              "Manage your tasks and class schedules across devices"
+            )}
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {authErrorNotice && (
+            <div className="mt-3.5 rounded-2xl bg-[#FFEBEB] dark:bg-red-950/50 border border-red-200/70 dark:border-red-900/60 p-3 text-xs text-red-700 dark:text-red-300 flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <p className="font-semibold">{authErrorNotice}</p>
+              </div>
+              <button
+                type="button"
+                onClick={clearAuthErrorNotice}
+                aria-label={tr(language, "Tutup", "Dismiss")}
+                className="text-red-500 hover:text-red-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                {tr(language, "Email atau username", "Email or username")}
+                {tr(language, "Email kampus atau pribadi", "Campus or personal email")}
               </label>
               <input
                 type="text"
@@ -117,7 +177,11 @@ export function LoginScreen() {
                   setEmail(e.target.value);
                   setError(null);
                 }}
-                placeholder={tr(language, "Masukkan email kampus atau username", "Enter campus email or username")}
+                placeholder={tr(
+                  language,
+                  "Masukkan alamat emailmu",
+                  "Enter your email address"
+                )}
                 className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F] dark:focus:border-[#2DD4BF] transition-all"
               />
             </div>
@@ -134,13 +198,21 @@ export function LoginScreen() {
                     setPassword(e.target.value);
                     setError(null);
                   }}
-                  placeholder={tr(language, "Masukkan kata sandi", "Enter your password")}
+                  placeholder={tr(
+                    language,
+                    "Masukkan kata sandi",
+                    "Enter your password"
+                  )}
                   className="w-full px-4 py-3 pr-11 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F] dark:focus:border-[#2DD4BF] transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
-                  aria-label={tr(language, "Tampilkan kata sandi", "Toggle password visibility")}
+                  aria-label={tr(
+                    language,
+                    "Tampilkan kata sandi",
+                    "Toggle password visibility"
+                  )}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                 >
                   {showPass ? (
@@ -161,7 +233,6 @@ export function LoginScreen() {
               </div>
             </div>
 
-            {/* Email Detection Feedback */}
             <AnimatePresence>
               {error && (
                 <motion.div
@@ -174,16 +245,22 @@ export function LoginScreen() {
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <div className="flex-1">
                       <p className="font-semibold">{error.msg}</p>
-                      {error.code === "EMAIL_NOT_FOUND" && (
-                        <button
-                          type="button"
-                          onClick={() => goToRegister(email)}
-                          className="mt-1.5 inline-flex items-center gap-1 font-bold text-[#0D7A6F] dark:text-[#2DD4BF] underline cursor-pointer"
-                        >
-                          {tr(language, "Daftar pakai email ini", "Sign up with this email")}{" "}
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      )}
+                      {(error.code === "EMAIL_NOT_FOUND" ||
+                        error.code === "WRONG_PASSWORD") &&
+                        email.includes("@") && (
+                          <button
+                            type="button"
+                            onClick={() => goToRegister(email)}
+                            className="mt-1.5 inline-flex items-center gap-1 font-bold text-[#0D7A6F] dark:text-[#2DD4BF] underline cursor-pointer"
+                          >
+                            {tr(
+                              language,
+                              "Belum punya akun? Daftar pakai email ini",
+                              "No account yet? Sign up with this email"
+                            )}{" "}
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
                     </div>
                   </div>
                 </motion.div>
@@ -192,14 +269,18 @@ export function LoginScreen() {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] disabled:opacity-60 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              {tr(language, "Masuk", "Log In")}
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              {submitting
+                ? tr(language, "Memproses...", "Signing in...")
+                : tr(language, "Masuk", "Log In")}
             </button>
           </form>
 
           {/* Divider */}
-          <div className="flex items-center gap-3 my-5">
+          <div className="flex items-center gap-3 my-4">
             <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
             <span className="text-[11px] font-medium text-slate-400">
               {tr(language, "atau masuk dengan", "or sign in with")}
@@ -207,13 +288,15 @@ export function LoginScreen() {
             <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
           </div>
 
-          {/* Interactive Exhibition Simulation Buttons */}
+          {/* Google OAuth + WhatsApp Quick Preview */}
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => setActiveModal("google")}
-              className="py-3 px-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm hover:border-[#0D7A6F]/40 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer"
+              disabled={googleLoading}
+              onClick={handleGoogleOAuth}
+              className="py-3 px-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm hover:border-[#0D7A6F]/40 disabled:opacity-60 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer inline-flex items-center justify-center gap-2"
             >
+              {googleLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               Google
             </button>
             <button
@@ -224,10 +307,42 @@ export function LoginScreen() {
               WhatsApp
             </button>
           </div>
+
+          {/* 1-Click Exhibition Demo Sandbox Card */}
+          <button
+            type="button"
+            onClick={() => loginWithDemoAccount()}
+            className="mt-3.5 w-full p-3 rounded-2xl border border-[#0D7A6F]/25 bg-[#E6F7F4]/65 dark:bg-[#143536]/45 hover:bg-[#E6F7F4] dark:hover:bg-[#143536]/70 flex items-center justify-between text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-9 w-9 shrink-0 rounded-full bg-[#F5A623] text-slate-900 font-extrabold text-sm flex items-center justify-center">
+                Z
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                  {tr(
+                    language,
+                    "Coba Akun Demo Pameran (Zidan)",
+                    "Try Exhibition Demo Account (Zidan)"
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-300 truncate">
+                  {tr(
+                    language,
+                    "1-klik sandbox lokal · Jadwal, tugas & ujian lengkap",
+                    "1-click local sandbox · Sample classes, tasks & exams"
+                  )}
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 shrink-0 text-[#0D7A6F] dark:text-[#2DD4BF]" />
+          </button>
         </div>
 
-        <div className="pt-6 pb-3 text-center text-xs text-slate-500 dark:text-slate-400">
-          <p>{tr(language, "Belum punya akun?", "Don't have an account yet?")}</p>
+        <div className="pt-5 pb-3 text-center text-xs text-slate-500 dark:text-slate-400">
+          <p>
+            {tr(language, "Belum punya akun?", "Don't have an account yet?")}
+          </p>
           <button
             type="button"
             onClick={() => goToRegister(email)}
@@ -240,13 +355,6 @@ export function LoginScreen() {
 
       {/* Modals */}
       <AnimatePresence>
-        {activeModal === "google" && (
-          <GoogleSimModal
-            language={language}
-            onClose={() => setActiveModal(null)}
-            onSuccess={loginWithGoogleSim}
-          />
-        )}
         {activeModal === "whatsapp" && (
           <WhatsAppSimModal
             language={language}
@@ -259,7 +367,14 @@ export function LoginScreen() {
             language={language}
             initialEmail={email}
             onClose={() => setActiveModal(null)}
-            onReset={resetLocalPassword}
+            onRequestReset={requestPasswordReset}
+          />
+        )}
+        {recoveryMode && (
+          <PasswordRecoveryModal
+            language={language}
+            onClose={dismissRecoveryMode}
+            onComplete={completePasswordRecovery}
           />
         )}
       </AnimatePresence>
@@ -284,15 +399,21 @@ export function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [agreed, setAgreed] = useState(true);
-  const [error, setError] = useState<{ msg: string; code?: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<{ msg: string; code?: string } | null>(
+    null
+  );
+  const [confirmNotice, setConfirmNotice] = useState<string | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 
-  const emailAlreadyUsed =
+  const emailIsDemo =
     email.trim().includes("@") && checkEmailExists(email);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
+    setConfirmNotice(null);
     if (!agreed) {
       setError({
         msg: tr(
@@ -303,18 +424,30 @@ export function RegisterScreen() {
       });
       return;
     }
-    const res = registerWithEmail({
-      name,
-      email,
-      password,
-      major: major || "Bisnis Digital",
-      semester: Number(semester) || 3,
-    });
-    if (!res.ok) {
-      setError({
-        msg: res.error || tr(language, "Gagal mendaftar.", "Registration failed."),
-        code: res.code,
+
+    setSubmitting(true);
+    try {
+      const res = await registerWithEmail({
+        name,
+        email,
+        password,
+        major: major || "Bisnis Digital",
+        semester: Number(semester) || 3,
       });
+      if (!res.ok) {
+        if (res.code === "EMAIL_CONFIRM_REQUIRED" && res.notice) {
+          setConfirmNotice(res.notice);
+        } else {
+          setError({
+            msg:
+              res.error ||
+              tr(language, "Gagal mendaftar.", "Registration failed."),
+            code: res.code,
+          });
+        }
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -335,21 +468,29 @@ export function RegisterScreen() {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {tr(
               language,
-              "Mulai rapikan jadwal & tugas kuliahmu dari nol",
-              "Start organizing your classes & assignments from scratch"
+              "Mulai rapikan jadwal & tugas kuliahmu di Supabase Cloud",
+              "Start organizing your classes & assignments in Supabase Cloud"
             )}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-                {tr(language, "Nama lengkap / panggilan", "Full name / nickname")}
+                {tr(
+                  language,
+                  "Nama lengkap / panggilan",
+                  "Full name / nickname"
+                )}
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={tr(language, "Mis. Zidan atau Nabila", "e.g. Zidan or Nabila")}
+                placeholder={tr(
+                  language,
+                  "Mis. Zidan atau Nabila",
+                  "e.g. Zidan or Nabila"
+                )}
                 className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F]"
               />
             </div>
@@ -364,18 +505,23 @@ export function RegisterScreen() {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   setError(null);
+                  setConfirmNotice(null);
                 }}
                 placeholder="nama@student.kampus.ac.id"
                 className={`w-full px-4 py-2.5 rounded-2xl border bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-all ${
-                  emailAlreadyUsed
+                  emailIsDemo
                     ? "border-amber-400 focus:ring-amber-300/40"
                     : "border-slate-200 dark:border-white/[0.08] focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F]"
                 }`}
               />
-              {emailAlreadyUsed && (
+              {emailIsDemo && (
                 <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-[#FEF4D1] dark:bg-amber-950/50 px-3 py-2 text-[11px] text-[#92400E] dark:text-amber-300">
                   <span className="font-semibold">
-                    {tr(language, "Email ini sudah terdaftar!", "This email is already registered!")}
+                    {tr(
+                      language,
+                      "Ini email Akun Demo Pameran!",
+                      "This is the Exhibition Demo email!"
+                    )}
                   </span>
                   <button
                     type="button"
@@ -431,13 +577,21 @@ export function RegisterScreen() {
                   type={showPass ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={tr(language, "Minimal 6 karakter", "At least 6 characters")}
+                  placeholder={tr(
+                    language,
+                    "Minimal 6 karakter",
+                    "At least 6 characters"
+                  )}
                   className="w-full px-4 py-2.5 pr-11 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
-                  aria-label={tr(language, "Tampilkan kata sandi", "Toggle password visibility")}
+                  aria-label={tr(
+                    language,
+                    "Tampilkan kata sandi",
+                    "Toggle password visibility"
+                  )}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   {showPass ? (
@@ -464,11 +618,36 @@ export function RegisterScreen() {
                   onClick={() => setShowPrivacyModal(true)}
                   className="font-bold text-[#0D7A6F] dark:text-[#2DD4BF] underline cursor-pointer"
                 >
-                  {tr(language, "Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
+                  {tr(
+                    language,
+                    "Syarat & Kebijakan Privasi",
+                    "Terms & Privacy Policy"
+                  )}
                 </button>{" "}
-                {tr(language, "Jadwalin (UU PDP No. 27/2022).", "(UU PDP No. 27/2022).")}
+                {tr(
+                  language,
+                  "Jadwalin (UU PDP No. 27/2022).",
+                  "(UU PDP No. 27/2022)."
+                )}
               </span>
             </label>
+
+            {confirmNotice && (
+              <div className="rounded-2xl bg-[#E6F7F4] dark:bg-[#143536]/80 border border-[#0D7A6F]/30 p-3 text-xs text-[#0D7A6F] dark:text-[#2DD4BF] space-y-2">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <p className="font-semibold">{confirmNotice}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => goToLogin(email)}
+                  className="inline-flex items-center gap-1 font-bold underline cursor-pointer"
+                >
+                  {tr(language, "Ke Halaman Masuk", "Go to Log In")}{" "}
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            )}
 
             {error && (
               <div className="rounded-2xl bg-[#FFEBEB] dark:bg-red-950/50 border border-red-200/70 dark:border-red-900/60 p-3 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
@@ -491,15 +670,21 @@ export function RegisterScreen() {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] disabled:opacity-60 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              {tr(language, "Buat Akun", "Create Account")}
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              {submitting
+                ? tr(language, "Membuat Akun...", "Creating Account...")
+                : tr(language, "Buat Akun", "Create Account")}
             </button>
           </form>
         </div>
 
         <div className="pt-5 pb-3 text-center text-xs text-slate-500 dark:text-slate-400">
-          <p>{tr(language, "Sudah punya akun?", "Already have an account?")}</p>
+          <p>
+            {tr(language, "Sudah punya akun?", "Already have an account?")}
+          </p>
           <button
             type="button"
             onClick={() => goToLogin(email)}
@@ -515,7 +700,11 @@ export function RegisterScreen() {
         {showPrivacyModal && (
           <BottomSheetModal
             language={language}
-            title={tr(language, "Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
+            title={tr(
+              language,
+              "Syarat & Kebijakan Privasi",
+              "Terms & Privacy Policy"
+            )}
             badge="UU PDP No. 27/2022"
             onClose={() => setShowPrivacyModal(false)}
           >
@@ -523,10 +712,11 @@ export function RegisterScreen() {
               {language === "en" ? (
                 <>
                   <p>
-                    <strong>1. Self-Managed Local Storage:</strong> In this
-                    Exhibition MVP, all account, task, schedule, and class data
-                    are stored locally on your device (<code>localStorage</code>),
-                    giving you full control over your personal data.
+                    <strong>1. Encrypted Cloud &amp; Row-Level Security:</strong>{" "}
+                    Cloud accounts store tasks, schedules, and classes securely
+                    on Supabase Cloud (<code>ap-southeast-1</code>) protected by
+                    strict Row Level Security (RLS), while the Demo Account runs
+                    in a local device sandbox.
                   </p>
                   <p>
                     <strong>2. Personal Data Protection:</strong> Jadwalin
@@ -536,30 +726,32 @@ export function RegisterScreen() {
                     LMS (Elena) password.
                   </p>
                   <p>
-                    <strong>3. User Rights:</strong> You can update your profile
-                    or clear all local data anytime via{" "}
-                    <em>Profile &gt; Settings &gt; Clear Cache</em>.
+                    <strong>3. User Rights:</strong> You can export your data
+                    (<code>.ics</code>), reset account data, or permanently
+                    erase your account anytime via <em>Profile &gt; My Account</em>.
                   </p>
                 </>
               ) : (
                 <>
                   <p>
-                    <strong>1. Penyimpanan Lokal Mandiri:</strong> Pada versi MVP
-                    Pameran ini, seluruh data akun, tugas, jadwal, dan kelas
-                    disimpan secara lokal di perangkat Anda (<code>localStorage</code>)
-                    sehingga Anda memiliki kendali penuh atas data pribadi Anda.
+                    <strong>1. Penyimpanan Cloud Terenkripsi &amp; RLS:</strong>{" "}
+                    Akun cloud menyimpan data tugas, jadwal, dan kelas secara
+                    aman di Supabase Cloud (<code>ap-southeast-1</code>) dengan
+                    proteksi Row Level Security (RLS), sedangkan Akun Demo
+                    berjalan terisolasi di perangkat lokal.
                   </p>
                   <p>
                     <strong>2. Perlindungan Data Pribadi:</strong> Jadwalin
-                    berkomitmen mengikuti prinsip perlindungan data sesuai{" "}
+                    mengikuti prinsip perlindungan data sesuai{" "}
                     <strong>UU PDP No. 27 Tahun 2022</strong>,{" "}
                     <strong>UU ITE</strong>, dan <strong>PP PSTE</strong>. Kami
-                    tidak meminta kata sandi akun LMS kampus (Elena) Anda.
+                    tidak pernah meminta kata sandi akun LMS kampus (Elena) Anda.
                   </p>
                   <p>
-                    <strong>3. Hak Pengguna:</strong> Anda dapat mengubah profil
-                    atau menghapus seluruh data lokal kapan saja melalui menu{" "}
-                    <em>Profil &gt; Pengaturan &gt; Hapus Cache</em>.
+                    <strong>3. Hak Subjek Data:</strong> Anda dapat mengekspor
+                    kalender (<code>.ics</code>), mereset data, atau menghapus
+                    akun secara permanen kapan saja melalui menu{" "}
+                    <em>Profil &gt; Akun Saya</em>.
                   </p>
                 </>
               )}
@@ -581,7 +773,7 @@ export function RegisterScreen() {
   );
 }
 
-/* ---------- Interactive Exhibition Modals ---------- */
+/* ---------- Floating Modals ---------- */
 
 function BottomSheetModal({
   language,
@@ -650,93 +842,6 @@ function BottomSheetModal({
   );
 }
 
-function GoogleSimModal({
-  language,
-  onClose,
-  onSuccess,
-}: {
-  language: Language;
-  onClose: () => void;
-  onSuccess: (
-    input: { mode: "demo" } | { mode: "custom"; name: string; email: string }
-  ) => { ok: boolean; error?: string };
-}) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [err, setErr] = useState("");
-
-  const handleCustom = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = onSuccess({ mode: "custom", name, email });
-    if (!res.ok) setErr(res.error || tr(language, "Gagal masuk.", "Sign in failed."));
-  };
-
-  return (
-    <BottomSheetModal
-      language={language}
-      title={tr(language, "Masuk dengan Google", "Sign in with Google")}
-      badge={tr(language, "Simulasi Interaktif Pameran", "Interactive Exhibition Demo")}
-      onClose={onClose}
-    >
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={() => onSuccess({ mode: "demo" })}
-          className="w-full p-3.5 rounded-2xl border border-[#0D7A6F]/30 bg-[#E6F7F4]/70 dark:bg-[#143536]/60 hover:bg-[#E6F7F4] flex items-center justify-between text-left transition-all cursor-pointer"
-        >
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-full bg-[#F5A623] text-slate-900 font-extrabold flex items-center justify-center">
-              Z
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
-                {tr(language, "Zidan (Akun Demo)", "Zidan (Demo Account)")}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-300">
-                zidan29940038@student.nurulfikri.ac.id ·{" "}
-                {tr(language, "Data lengkap", "Sample data")}
-              </p>
-            </div>
-          </div>
-          <ArrowRight className="w-4 h-4 text-[#0D7A6F] dark:text-[#2DD4BF]" />
-        </button>
-
-        <div className="flex items-center gap-2">
-          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-          <span className="text-[11px] text-slate-400">
-            {tr(language, "atau akun Gmail baru (kosong)", "or new Gmail account (clean)")}
-          </span>
-          <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
-        </div>
-
-        <form onSubmit={handleCustom} className="space-y-2.5">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={tr(language, "Nama panggilan", "Nickname")}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
-          />
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="nama@gmail.com"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
-          />
-          {err && <p className="text-xs text-red-500 font-medium">{err}</p>}
-          <button
-            type="submit"
-            className="w-full py-3 rounded-full bg-[#0D7A6F] text-white font-bold text-sm cursor-pointer"
-          >
-            {tr(language, "Lanjutkan dengan Google", "Continue with Google")}
-          </button>
-        </form>
-      </div>
-    </BottomSheetModal>
-  );
-}
-
 function WhatsAppSimModal({
   language,
   onClose,
@@ -790,17 +895,18 @@ function WhatsAppSimModal({
       return;
     }
     const res = onSuccess({ name, waNumber });
-    if (!res.ok) setErr(res.error || tr(language, "Gagal masuk.", "Sign in failed."));
+    if (!res.ok)
+      setErr(res.error || tr(language, "Gagal masuk.", "Sign in failed."));
   };
 
   return (
     <BottomSheetModal
       language={language}
-      title={tr(language, "Masuk dengan WhatsApp", "Sign in with WhatsApp")}
+      title={tr(language, "Masuk Cepat WhatsApp", "WhatsApp Quick Preview")}
       badge={tr(
         language,
-        "Simulasi Interaktif + Auto Pengingat WA",
-        "Interactive Demo + Auto WA Reminder"
+        "Sandbox Pameran + Auto Pengingat WA",
+        "Exhibition Sandbox + Auto WA Reminder"
       )}
       onClose={onClose}
     >
@@ -809,13 +915,21 @@ function WhatsAppSimModal({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {tr(
               language,
-              "Nomor WhatsApp yang terverifikasi akan langsung terhubung ke fitur ",
-              "Your verified WhatsApp number will automatically connect to "
+              "Mode pratinjau cepat lokal yang otomatis menghubungkan nomor WA ke ",
+              "Quick local preview mode that automatically connects your WA number to "
             )}
             <strong className="text-[#0D7A6F] dark:text-[#2DD4BF]">
-              {tr(language, "Pengingat Deadline Otomatis", "Automatic Deadline Reminders")}
+              {tr(
+                language,
+                "Pengingat Deadline",
+                "Deadline Reminders"
+              )}
             </strong>
-            .
+            {tr(
+              language,
+              " (untuk sinkronisasi lintas HP, gunakan Masuk Email atau Google).",
+              " (for cross-device cloud sync, sign in with Email or Google)."
+            )}
           </p>
           <input
             type="text"
@@ -855,7 +969,11 @@ function WhatsAppSimModal({
             maxLength={4}
             value={otpInput}
             onChange={(e) => setOtpInput(e.target.value)}
-            placeholder={tr(language, "Masukkan 4 digit kode", "Enter 4-digit code")}
+            placeholder={tr(
+              language,
+              "Masukkan 4 digit kode",
+              "Enter 4-digit code"
+            )}
             className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-center text-lg font-extrabold tracking-[0.4em]"
           />
           {err && <p className="text-xs text-red-500 font-medium">{err}</p>}
@@ -884,66 +1002,163 @@ function ForgotPasswordModal({
   language,
   initialEmail,
   onClose,
-  onReset,
+  onRequestReset,
 }: {
   language: Language;
   initialEmail: string;
   onClose: () => void;
-  onReset: (email: string, newPass: string) => { ok: boolean; error?: string };
+  onRequestReset: (email: string) => Promise<AuthResult>;
 }) {
   const [email, setEmail] = useState(initialEmail);
-  const [newPass, setNewPass] = useState("");
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = onReset(email, newPass);
-    if (!res.ok) {
-      setMsg({
-        type: "err",
-        text: res.error || tr(language, "Gagal reset sandi.", "Failed to reset password."),
-      });
-    } else {
-      setMsg({
-        type: "ok",
-        text: tr(
-          language,
-          "Kata sandi berhasil diperbarui! Silakan masuk dengan sandi barumu.",
-          "Password updated! Please log in with your new password."
-        ),
-      });
+    if (busy) return;
+    setMsg(null);
+    setBusy(true);
+    try {
+      const res = await onRequestReset(email);
+      if (!res.ok) {
+        setMsg({
+          type: "err",
+          text:
+            res.error ||
+            tr(
+              language,
+              "Gagal mengirim tautan reset sandi.",
+              "Failed to send password reset link."
+            ),
+        });
+      } else {
+        setMsg({
+          type: "ok",
+          text:
+            res.notice ||
+            tr(
+              language,
+              "Tautan reset kata sandi telah dikirim ke emailmu.",
+              "Password reset link has been sent to your email."
+            ),
+        });
+      }
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <BottomSheetModal
       language={language}
-      title={tr(language, "Reset Kata Sandi Lokal", "Reset Local Password")}
-      badge={tr(language, "Penyimpanan Perangkat", "Device Storage")}
+      title={tr(language, "Atur Ulang Kata Sandi", "Reset Password")}
+      badge="Supabase Auth"
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <KeyRound className="w-4 h-4 text-[#0D7A6F] shrink-0" />
+        <div className="flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <KeyRound className="w-4 h-4 text-[#0D7A6F] shrink-0 mt-0.5" />
           <span>
             {tr(
               language,
-              "Masukkan email yang sudah terdaftar di perangkat ini.",
-              "Enter an email already registered on this device."
+              "Masukkan email akunmu. Kami akan mengirimkan tautan aman untuk mengatur kata sandi baru.",
+              "Enter your account email. We will send a secure link to set a new password."
             )}
           </span>
         </div>
         <input
           type="email"
+          required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={tr(language, "Email terdaftar", "Registered email")}
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
         />
+        {msg && (
+          <div
+            className={`rounded-xl p-2.5 text-xs font-semibold flex items-start gap-2 ${
+              msg.type === "ok"
+                ? "bg-[#E6F7F4] text-[#0D7A6F] dark:bg-[#143536] dark:text-[#2DD4BF]"
+                : "bg-[#FFEBEB] text-red-600 dark:bg-red-950/60 dark:text-red-300"
+            }`}
+          >
+            {msg.type === "ok" ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span>{msg.text}</span>
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full py-3 rounded-full bg-[#0D7A6F] disabled:opacity-60 text-white font-bold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
+        >
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+          {tr(language, "Kirim Tautan Reset", "Send Reset Link")}
+        </button>
+      </form>
+    </BottomSheetModal>
+  );
+}
+
+function PasswordRecoveryModal({
+  language,
+  onClose,
+  onComplete,
+}: {
+  language: Language;
+  onClose: () => void;
+  onComplete: (newPass: string) => Promise<AuthResult>;
+}) {
+  const [newPass, setNewPass] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      const res = await onComplete(newPass);
+      if (!res.ok) {
+        setErr(
+          res.error ||
+            tr(
+              language,
+              "Gagal memperbarui kata sandi.",
+              "Failed to update password."
+            )
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <BottomSheetModal
+      language={language}
+      title={tr(language, "Buat Kata Sandi Baru", "Set New Password")}
+      badge={tr(language, "Pemulihan Akun", "Account Recovery")}
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {tr(
+            language,
+            "Masukkan kata sandi baru (minimal 6 karakter) untuk akun Jadwalin-mu.",
+            "Enter a new password (at least 6 characters) for your Jadwalin account."
+          )}
+        </p>
         <input
           type="password"
+          required
+          minLength={6}
           value={newPass}
           onChange={(e) => setNewPass(e.target.value)}
           placeholder={tr(
@@ -953,27 +1168,19 @@ function ForgotPasswordModal({
           )}
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
         />
-        {msg && (
-          <div
-            className={`rounded-xl p-2.5 text-xs font-semibold flex items-center gap-2 ${
-              msg.type === "ok"
-                ? "bg-[#E6F7F4] text-[#0D7A6F]"
-                : "bg-[#FFEBEB] text-red-600"
-            }`}
-          >
-            {msg.type === "ok" ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            )}
-            <span>{msg.text}</span>
+        {err && (
+          <div className="rounded-xl p-2.5 text-xs font-semibold bg-[#FFEBEB] text-red-600 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{err}</span>
           </div>
         )}
         <button
           type="submit"
-          className="w-full py-3 rounded-full bg-[#0D7A6F] text-white font-bold text-sm cursor-pointer"
+          disabled={busy}
+          className="w-full py-3 rounded-full bg-[#0D7A6F] disabled:opacity-60 text-white font-bold text-sm cursor-pointer inline-flex items-center justify-center gap-2"
         >
-          {tr(language, "Simpan Kata Sandi Baru", "Save New Password")}
+          {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+          {tr(language, "Simpan & Masuk", "Save & Sign In")}
         </button>
       </form>
     </BottomSheetModal>

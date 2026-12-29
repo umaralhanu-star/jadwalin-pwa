@@ -173,7 +173,11 @@ export function JadwalTab({
     (e) =>
       q || (dayOnly ? spans(e, date) : e.startDate.slice(0, 7) <= month && e.endDate.slice(0, 7) >= month),
   );
-  const period = academicData.events.some((e) => e.id.startsWith("sttnf-2026-1-"));
+  const period = academicData.events.some(
+    (e) =>
+      e.id.startsWith("sttnf-2026-1-") ||
+      Boolean(e.externalUid?.startsWith("sttnf-2026-1-"))
+  );
   const fullDate = (key: string) =>
     displayDate(key, language, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const timeline = (items: ScheduleItem[], key: string) => (

@@ -60,6 +60,7 @@ export function KelasTab({
 }: KelasTabProps) {
   const {
     currentUser,
+    isCloudAccount,
     academicData,
     classRegistry,
     groupRegistry,
@@ -299,10 +300,10 @@ export function KelasTab({
     setSubAssigneeInput("");
   };
 
-  const handleCreateClass = (e: React.FormEvent) => {
+  const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateErr("");
-    const res = createClassRoom({ name: newClassName, code: newClassCode });
+    const res = await createClassRoom({ name: newClassName, code: newClassCode });
     if (!res.ok) {
       setCreateErr(res.error || t("Gagal membuat kelas.", "Failed to create class."));
       return;
@@ -317,14 +318,14 @@ export function KelasTab({
     }
   };
 
-  const handleJoinClass = (e: React.FormEvent) => {
+  const handleJoinClass = async (e: React.FormEvent) => {
     e.preventDefault();
     setJoinMsg(null);
     const normalizedInput = joinCode
       .trim()
       .toUpperCase()
       .replace(/[^A-Z0-9-]/g, "");
-    const res = joinClassByCode(joinCode);
+    const res = await joinClassByCode(joinCode);
     if (!res.ok) {
       setJoinMsg({
         type: "err",
@@ -427,11 +428,11 @@ export function KelasTab({
     setAdminMode("overview");
   };
 
-  const handleAddGroup = (e: React.FormEvent) => {
+  const handleAddGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     setGrpCreateErr("");
     if (!grpName.trim() || !grpCourse.trim()) return;
-    const res = addStudyGroup({
+    const res = await addStudyGroup({
       name: grpName,
       course: grpCourse,
       memberCount: Number(grpMembers) || 4,
@@ -457,10 +458,10 @@ export function KelasTab({
     }
   };
 
-  const handleJoinGroup = (e: React.FormEvent) => {
+  const handleJoinGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     setJoinGroupMsg(null);
-    const res = joinStudyGroupByCode(joinGroupCode);
+    const res = await joinStudyGroupByCode(joinGroupCode);
     if (!res.ok) {
       setJoinGroupMsg({
         type: "err",
@@ -670,23 +671,25 @@ export function KelasTab({
                     </button>
                   </div>
 
-                  <div className="pt-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
-                      {t("Kode demo (ketuk untuk gabung)", "Demo codes (tap to join)")}
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {DEMO_CODES.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => openJoinSheet(c)}
-                          className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
-                        >
-                          {c}
-                        </button>
-                      ))}
+                  {!isCloudAccount && (
+                    <div className="pt-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
+                        {t("Kode demo (ketuk untuk gabung)", "Demo codes (tap to join)")}
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {DEMO_CODES.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => openJoinSheet(c)}
+                            className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </section>
               )
             ) : (
@@ -806,23 +809,25 @@ export function KelasTab({
                     </button>
                   </div>
 
-                  <div className="pt-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
-                      {t("Kode kelompok demo", "Demo group codes")}
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-2">
-                      {DEMO_GROUP_CODES.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => openJoinGroupSheet(c)}
-                          className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
-                        >
-                          {c}
-                        </button>
-                      ))}
+                  {!isCloudAccount && (
+                    <div className="pt-2">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
+                        {t("Kode kelompok demo", "Demo group codes")}
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {DEMO_GROUP_CODES.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => openJoinGroupSheet(c)}
+                            className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
+                          >
+                            {c}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </section>
               )
             ) : (
@@ -1058,9 +1063,9 @@ export function KelasTab({
 
               {renamingClass && selectedClass.role === "admin" && (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    const res = updateClassNameAsAdmin(
+                    const res = await updateClassNameAsAdmin(
                       selectedClass.code,
                       renameClassInput
                     );
@@ -1843,21 +1848,23 @@ export function KelasTab({
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5 items-center">
-            <span className={`text-xs ${muted}`}>
-              {t("Coba kode demo:", "Try demo code:")}
-            </span>
-            {DEMO_CODES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setJoinCode(c)}
-                className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
+          {!isCloudAccount && (
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <span className={`text-xs ${muted}`}>
+                {t("Coba kode demo:", "Try demo code:")}
+              </span>
+              {DEMO_CODES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setJoinCode(c)}
+                  className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
 
           {joinMsg && (
             <div
@@ -2031,21 +2038,23 @@ export function KelasTab({
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5 items-center">
-            <span className={`text-xs ${muted}`}>
-              {t("Kode demo:", "Demo codes:")}
-            </span>
-            {DEMO_GROUP_CODES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setJoinGroupCode(c)}
-                className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
+          {!isCloudAccount && (
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <span className={`text-xs ${muted}`}>
+                {t("Kode demo:", "Demo codes:")}
+              </span>
+              {DEMO_GROUP_CODES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setJoinGroupCode(c)}
+                  className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
 
           {joinGroupMsg && (
             <div
