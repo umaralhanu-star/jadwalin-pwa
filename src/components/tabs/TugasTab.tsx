@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -18,8 +19,9 @@ import {
   formatDeadlineRelative,
   getStatusBadgeStyle,
   getStatusLabel,
+  toLocalDatetimeInput,
 } from "@/lib/dateUtils";
-import { parseIcsContent, SAMPLE_DEMO_ICS } from "@/lib/icsParser";
+import { getSampleDemoIcs, parseIcsContent } from "@/lib/icsParser";
 import { TaskItem, TaskStatus } from "@/types/jadwalin";
 
 interface TugasTabProps {
@@ -30,8 +32,10 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
   const {
     currentUser,
     academicData,
+    timeFormat,
     addTask,
     updateTaskStatus,
+    updateTask,
     deleteTask,
     importFromIcs,
   } = useApp();
@@ -40,6 +44,13 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
   const [courseFilter, setCourseFilter] = useState<string>("all");
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+  const [isEditingTask, setIsEditingTask] = useState(false);
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCourse, setEditCourse] = useState("");
+  const [editDeadline, setEditDeadline] = useState("");
+  const [editElenaUrl, setEditElenaUrl] = useState("");
+  const [editNotes, setEditNotes] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showIcsModal, setShowIcsModal] = useState(false);
   const [icsFeedback, setIcsFeedback] = useState<string | null>(null);
@@ -51,7 +62,7 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
     const d = new Date();
     d.setDate(d.getDate() + 2);
     d.setHours(23, 59, 0, 0);
-    return d.toISOString().slice(0, 16);
+    return toLocalDatetimeInput(d);
   });
   const [elenaUrl, setElenaUrl] = useState("https://elena.nurulfikri.ac.id");
   const [notes, setNotes] = useState("");
@@ -135,8 +146,40 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
     e.target.value = "";
   };
 
+  const openTaskDetail = (task: TaskItem) => {
+    setSelectedTask(task);
+    setIsEditingTask(false);
+    setConfirmDeleteTask(false);
+  };
+
+  const startEditTask = () => {
+    if (!selectedTask) return;
+    setEditTitle(selectedTask.title);
+    setEditCourse(selectedTask.course);
+    setEditDeadline(toLocalDatetimeInput(selectedTask.deadline));
+    setEditElenaUrl(selectedTask.elenaUrl || "https://elena.nurulfikri.ac.id");
+    setEditNotes(selectedTask.notes || "");
+    setConfirmDeleteTask(false);
+    setIsEditingTask(true);
+  };
+
+  const handleSaveTaskEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTask || !editTitle.trim() || !editCourse.trim()) return;
+    const patch = {
+      title: editTitle.trim(),
+      course: editCourse.trim(),
+      deadline: new Date(editDeadline).toISOString(),
+      elenaUrl: editElenaUrl.trim() || "https://elena.nurulfikri.ac.id",
+      notes: editNotes.trim() || undefined,
+    };
+    updateTask(selectedTask.id, patch);
+    setSelectedTask({ ...selectedTask, ...patch });
+    setIsEditingTask(false);
+  };
+
   return (
-    <div className="px-5 pt-6 space-y-5">
+    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <button
@@ -366,11 +409,11 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
         ) : (
           <div className="space-y-2">
             {filteredTasks.map((task) => {
-              const dl = formatDeadlineRelative(task.deadline);
+              const dl = formatDeadlineRelative(task.deadline, timeFormat);
               return (
                 <div
                   key={task.id}
-                  onClick={() => setSelectedTask(task)}
+                  onClick={() => openTaskDetail(task)}
                   className="rounded-xl bg-white dark:bg-[#18181B] p-3.5 border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                 >
                   <div className="min-w-0">
@@ -402,96 +445,204 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
         )}
       </section>
 
-      {/* Task Detail Bottom Sheet */}
+      {/* Task Detail / Edit Bottom Sheet */}
       <BottomSheet
         open={Boolean(selectedTask)}
-        onClose={() => setSelectedTask(null)}
-        title={selectedTask?.title || "Detail Tugas"}
+        onClose={() => {
+          setSelectedTask(null);
+          setIsEditingTask(false);
+          setConfirmDeleteTask(false);
+        }}
+        title={isEditingTask ? "Edit Tugas" : selectedTask?.title || "Detail Tugas"}
         badge={
           selectedTask?.sourceClassCode
             ? `Kelas ${selectedTask.sourceClassCode}`
             : "Tugas Pribadi"
         }
       >
-        {selectedTask && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 p-3.5 border border-slate-200/70 dark:border-white/[0.08] space-y-1 text-xs">
-              <p>
-                <span className="text-slate-400 dark:text-zinc-500">
-                  Mata Kuliah:
-                </span>{" "}
-                <strong className="text-slate-900 dark:text-zinc-100">
-                  {selectedTask.course}
-                </strong>
-              </p>
-              <p>
-                <span className="text-slate-400 dark:text-zinc-500">
-                  Deadline:
-                </span>{" "}
-                <strong className="text-slate-900 dark:text-zinc-100">
-                  {formatDeadlineRelative(selectedTask.deadline).label},{" "}
-                  {formatDeadlineRelative(selectedTask.deadline).timeText}
-                </strong>
-              </p>
-              {selectedTask.notes && (
-                <p className="pt-1 text-slate-600 dark:text-zinc-300">
-                  {selectedTask.notes}
+        {selectedTask &&
+          (isEditingTask ? (
+            <form onSubmit={handleSaveTaskEdit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold mb-1">Judul Tugas</label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Mata Kuliah</label>
+                <input
+                  type="text"
+                  required
+                  value={editCourse}
+                  onChange={(e) => setEditCourse(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Deadline</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={editDeadline}
+                  onChange={(e) => setEditDeadline(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">
+                  Tautan Elena / LMS (opsional)
+                </label>
+                <input
+                  type="url"
+                  value={editElenaUrl}
+                  onChange={(e) => setEditElenaUrl(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">
+                  Catatan (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingTask(false)}
+                  className="px-4 py-3 rounded-xl border border-slate-200 dark:border-white/[0.08] text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+                >
+                  Simpan Perubahan
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 p-3.5 border border-slate-200/70 dark:border-white/[0.08] space-y-1 text-xs">
+                <p>
+                  <span className="text-slate-400 dark:text-zinc-500">
+                    Mata Kuliah:
+                  </span>{" "}
+                  <strong className="text-slate-900 dark:text-zinc-100">
+                    {selectedTask.course}
+                  </strong>
                 </p>
+                <p>
+                  <span className="text-slate-400 dark:text-zinc-500">
+                    Deadline:
+                  </span>{" "}
+                  <strong className="text-slate-900 dark:text-zinc-100">
+                    {formatDeadlineRelative(selectedTask.deadline, timeFormat).label},{" "}
+                    {formatDeadlineRelative(selectedTask.deadline, timeFormat).timeText}
+                  </strong>
+                </p>
+                {selectedTask.notes && (
+                  <p className="pt-1 text-slate-600 dark:text-zinc-300">
+                    {selectedTask.notes}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <p className="text-xs font-bold mb-2">Status Pengerjaan Personal</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "belum_mulai", label: "Belum mulai" },
+                      { id: "dikerjakan", label: "Dikerjakan" },
+                      { id: "selesai", label: "Selesai" },
+                    ] as { id: TaskStatus; label: string }[]
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        updateTaskStatus(selectedTask.id, st.id);
+                        setSelectedTask({ ...selectedTask, status: st.id });
+                      }}
+                      className={`py-2.5 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        selectedTask.status === st.id
+                          ? "bg-[#0F766E] text-white border-[#0F766E]"
+                          : "bg-slate-50 dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-zinc-300"
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {confirmDeleteTask ? (
+                <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 space-y-2.5">
+                  <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                    Yakin ingin menghapus tugas &ldquo;{selectedTask.title}&rdquo;?
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteTask(false)}
+                      className="flex-1 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/[0.08] text-xs font-bold cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteTask(selectedTask.id);
+                        setSelectedTask(null);
+                        setConfirmDeleteTask(false);
+                      }}
+                      className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Ya, Hapus
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <a
+                    href={selectedTask.elenaUrl || "https://elena.nurulfikri.ac.id"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm inline-flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-4 h-4" /> Buka di Elena
+                  </a>
+                  <button
+                    type="button"
+                    onClick={startEditTask}
+                    aria-label="Edit tugas"
+                    className="h-12 w-12 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteTask(true)}
+                    aria-label="Hapus tugas"
+                    className="h-12 w-12 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               )}
             </div>
-
-            <div>
-              <p className="text-xs font-bold mb-2">Status Pengerjaan Personal</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: "belum_mulai", label: "Belum mulai" },
-                    { id: "dikerjakan", label: "Dikerjakan" },
-                    { id: "selesai", label: "Selesai" },
-                  ] as { id: TaskStatus; label: string }[]
-                ).map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      updateTaskStatus(selectedTask.id, st.id);
-                      setSelectedTask({ ...selectedTask, status: st.id });
-                    }}
-                    className={`py-2.5 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                      selectedTask.status === st.id
-                        ? "bg-[#0F766E] text-white border-[#0F766E]"
-                        : "bg-slate-50 dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-zinc-300"
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <a
-                href={selectedTask.elenaUrl || "https://elena.nurulfikri.ac.id"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm inline-flex items-center justify-center gap-2"
-              >
-                <ExternalLink className="w-4 h-4" /> Buka di Elena
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  deleteTask(selectedTask.id);
-                  setSelectedTask(null);
-                }}
-                aria-label="Hapus tugas"
-                className="h-12 w-12 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
+          ))}
       </BottomSheet>
 
       {/* Add Manual Task Modal */}
@@ -601,7 +752,7 @@ export function TugasTab({ onOpenWaModal }: TugasTabProps) {
 
           <button
             type="button"
-            onClick={() => handleIcsText(SAMPLE_DEMO_ICS)}
+            onClick={() => handleIcsText(getSampleDemoIcs())}
             className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold cursor-pointer"
           >
             Coba Impor File .ics Contoh

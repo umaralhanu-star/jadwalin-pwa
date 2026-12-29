@@ -1,5 +1,7 @@
 export type ThemeMode = "light" | "dark";
 
+export type TimeFormat = "24h" | "12h";
+
 export type AppScreen = "splash" | "intro" | "login" | "register" | "app";
 
 export type BottomTab = "home" | "tugas" | "jadwal" | "kelas" | "profil";

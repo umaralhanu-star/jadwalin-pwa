@@ -11,7 +11,12 @@ import {
   Megaphone,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { formatDeadlineRelative, getTodayDayName } from "@/lib/dateUtils";
+import { useBackHandler } from "@/lib/backNavigation";
+import {
+  formatClockTime,
+  formatDeadlineRelative,
+  getRealTodayDayName,
+} from "@/lib/dateUtils";
 
 interface NotificationsScreenProps {
   open: boolean;
@@ -45,16 +50,18 @@ export function NotificationsScreen({
   open,
   onClose,
 }: NotificationsScreenProps) {
+  useBackHandler(open, onClose, 100);
   const {
     academicData,
     myClassAnnouncements,
     notifsLastReadAt,
     markAllNotifsRead,
     setActiveTab,
+    timeFormat,
   } = useApp();
 
   const [filter, setFilter] = useState<NotifCategory>("all");
-  const todayName = getTodayDayName();
+  const todayName = getRealTodayDayName();
 
   const items = useMemo<NotifItem[]>(() => {
     const list: NotifItem[] = [];
@@ -81,7 +88,7 @@ export function NotificationsScreen({
           new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
       );
     for (const t of activeTasks) {
-      const dl = formatDeadlineRelative(t.deadline);
+      const dl = formatDeadlineRelative(t.deadline, timeFormat);
       list.push({
         id: `dl_${t.id}`,
         category: "deadline",
@@ -93,23 +100,25 @@ export function NotificationsScreen({
       });
     }
 
-    // 3. Today's Schedule Reminders
-    const todaySchedules = academicData.schedules.filter(
-      (s) => s.day === todayName
-    );
+    // 3. Today's Schedule Reminders (only on Mon-Fri)
+    const todaySchedules = todayName
+      ? academicData.schedules.filter((s) => s.day === todayName)
+      : [];
     for (const s of todaySchedules) {
+      const startLabel = formatClockTime(s.startTime, timeFormat);
+      const endLabel = formatClockTime(s.endTime, timeFormat);
       list.push({
         id: `sch_${s.id}`,
         category: "jadwal",
         title: s.course,
-        subtitle: `${s.room} · ${s.startTime.replace(":", ".")} – ${s.endTime.replace(":", ".")} WIB`,
+        subtitle: `${s.room} · ${startLabel} – ${endLabel}${timeFormat === "24h" ? " WIB" : ""}`,
         meta: `Jadwal ${todayName}`,
-        badge: s.startTime.replace(":", "."),
+        badge: startLabel,
       });
     }
 
     return list;
-  }, [academicData, myClassAnnouncements, todayName]);
+  }, [academicData, myClassAnnouncements, todayName, timeFormat]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return items;
@@ -134,7 +143,7 @@ export function NotificationsScreen({
           className="fixed inset-0 z-50 mx-auto w-full max-w-[430px] h-dvh flex flex-col bg-[#F8FAFC] dark:bg-[#09090B] text-slate-900 dark:text-zinc-100"
         >
           {/* Full-screen Header */}
-          <header className="shrink-0 px-4 pt-5 pb-3 bg-white/95 dark:bg-[#0F1115]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 space-y-3.5">
+          <header className="shrink-0 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3 bg-white/95 dark:bg-[#0F1115]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 space-y-3.5">
             <div className="flex items-center justify-between">
               <button
                 type="button"

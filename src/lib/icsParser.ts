@@ -109,20 +109,43 @@ export function parseIcsContent(icsText: string): ParsedIcsResult {
   return { schedules, tasks };
 }
 
-export const SAMPLE_DEMO_ICS = `BEGIN:VCALENDAR
+function toIcsDateStamp(d: Date, hh: number, mm: number): string {
+  const yyyy = d.getFullYear();
+  const mon = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const h = String(hh).padStart(2, "0");
+  const m = String(mm).padStart(2, "0");
+  return `${yyyy}${mon}${day}T${h}${m}00`;
+}
+
+/**
+ * Generates a fresh demo .ics sample with dates relative to today so it never expires.
+ */
+export function getSampleDemoIcs(now: Date = new Date()): string {
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+
+  const scheduleDay = new Date(now);
+  scheduleDay.setDate(now.getDate() + 2);
+  // Shift weekend schedule sample to Monday so it lands on a valid weekday
+  if (scheduleDay.getDay() === 6) scheduleDay.setDate(scheduleDay.getDate() + 2);
+  if (scheduleDay.getDay() === 0) scheduleDay.setDate(scheduleDay.getDate() + 1);
+
+  return `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//Jadwalin//Elena Export Demo//ID
 BEGIN:VEVENT
 SUMMARY:Tugas Studi Kasus E-Commerce
-DTSTART:20261230T235900
+DTSTART:${toIcsDateStamp(tomorrow, 23, 59)}
 LOCATION:Bisnis Digital
 DESCRIPTION:Kumpulkan PDF studi kasus di Elena sebelum 23.59 WIB
 END:VEVENT
 BEGIN:VEVENT
 SUMMARY:Manajemen Proyek TI
-DTSTART:20261231T100000
-DTEND:20261231T114000
+DTSTART:${toIcsDateStamp(scheduleDay, 10, 0)}
+DTEND:${toIcsDateStamp(scheduleDay, 11, 40)}
 LOCATION:Ruang B-202
 DESCRIPTION:Kuliah tatap muka
 END:VEVENT
 END:VCALENDAR`;
+}

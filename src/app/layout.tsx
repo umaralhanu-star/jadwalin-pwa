@@ -28,10 +28,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#0F766E" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090B" },
-  ],
+  viewportFit: "cover",
+  themeColor: "#0F766E",
 };
 
 export default function RootLayout({
@@ -40,7 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id" suppressHydrationWarning className="bg-[#0F766E]">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
@@ -53,7 +51,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="font-sans antialiased bg-slate-100 dark:bg-[#050507] text-slate-900 dark:text-zinc-100">
+      <body className="font-sans antialiased bg-[#0F766E] text-slate-900 dark:text-zinc-100">
         <PwaRegistrar />
         <AppProvider>{children}</AppProvider>
       </body>

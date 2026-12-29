@@ -3,6 +3,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
+import { useBackHandler } from "@/lib/backNavigation";
 
 interface BottomSheetProps {
   open: boolean;
@@ -19,6 +20,8 @@ export function BottomSheet({
   badge,
   children,
 }: BottomSheetProps) {
+  useBackHandler(open, onClose, 100);
+
   return (
     <AnimatePresence>
       {open && (

@@ -19,9 +19,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
   return (
     <motion.div
       initial={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.45, ease: "easeOut" } }}
+      exit={{ opacity: 0, transition: { duration: 0.4, ease: "easeOut" } }}
       onClick={onComplete}
-      className="relative flex flex-col items-center justify-between min-h-dvh w-full overflow-hidden px-6 pt-16 pb-12 bg-gradient-to-b from-[#0E8377] via-[#0C7469] to-[#085A51] text-white cursor-pointer select-none"
+      className="fixed inset-0 z-40 mx-auto flex flex-col items-center justify-between w-full max-w-[430px] min-h-dvh overflow-hidden px-6 pt-[max(4rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] bg-gradient-to-b from-[#0F766E] via-[#0C6E66] to-[#085A51] text-white cursor-pointer select-none"
     >
       {/* Subtle ambient glow */}
       <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-[#6BE3CF]/10 blur-3xl" />

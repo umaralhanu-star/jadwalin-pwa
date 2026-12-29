@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { useBackHandler } from "@/lib/backNavigation";
 import {
   AppScreen,
   BottomTab,
@@ -12,9 +13,11 @@ import {
   TaskItem,
   TaskStatus,
   ThemeMode,
+  TimeFormat,
   UserAcademicData,
   UserAccount,
 } from "@/types/jadwalin";
+import { isTaskUrgent } from "@/lib/dateUtils";
 import {
   CLASS_REGISTRY_KEY,
   getDefaultClassRegistry,
@@ -44,6 +47,8 @@ interface AppContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
   setThemeMode: (mode: ThemeMode) => void;
+  timeFormat: TimeFormat;
+  setTimeFormat: (fmt: TimeFormat) => void;
 
   screen: AppScreen;
   setScreen: (screen: AppScreen) => void;
@@ -87,6 +92,7 @@ interface AppContextValue {
   classRegistry: Record<string, SharedClassRecord>;
   myClassAnnouncements: ClassAnnouncement[];
   notifsLastReadAt: string | null;
+  hasUnreadNotifs: boolean;
   markAllNotifsRead: () => void;
   createClassRoom: (input: { name: string; code: string }) => {
     ok: boolean;
@@ -146,9 +152,76 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>("light");
+  const [timeFormat, setTimeFormatState] = useState<TimeFormat>("24h");
   const [screen, setScreen] = useState<AppScreen>("splash");
   const [prefilledEmail, setPrefilledEmail] = useState("");
-  const [activeTab, setActiveTab] = useState<BottomTab>("home");
+  const [activeTab, setActiveTabState] = useState<BottomTab>("home");
+  const tabHistoryRef = useRef<BottomTab[]>(["home"]);
+
+  const setActiveTab = useCallback((tab: BottomTab) => {
+    setActiveTabState((prev) => {
+      if (prev === tab) return prev;
+      if (tab === "home") {
+        tabHistoryRef.current = ["home"];
+      } else {
+        const hist = tabHistoryRef.current;
+        if (hist[hist.length - 1] !== tab) {
+          tabHistoryRef.current = [...hist.slice(-9), tab];
+        }
+      }
+      return tab;
+    });
+  }, []);
+
+  const goBackTab = useCallback(() => {
+    const hist = tabHistoryRef.current;
+    if (hist.length > 1) {
+      const nextHist = hist.slice(0, -1);
+      tabHistoryRef.current = nextHist;
+      setActiveTabState(nextHist[nextHist.length - 1]);
+    } else {
+      tabHistoryRef.current = ["home"];
+      setActiveTabState("home");
+    }
+  }, []);
+
+  useBackHandler(screen === "app" && activeTab !== "home", goBackTab, 10);
+
+  // Sync html/body background & browser theme-color to avoid white bottom/top strips on mobile PWA
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const isSplash = !hydrated || screen === "splash";
+    const pageBg = isSplash
+      ? "#0F766E"
+      : theme === "dark"
+      ? "#09090B"
+      : activeTab === "home" && screen === "app"
+      ? "#FAFAFA"
+      : "#F8FAFC";
+
+    const statusBarColor = isSplash
+      ? "#0F766E"
+      : theme === "dark"
+      ? screen === "app" && activeTab === "home"
+        ? "#115E59"
+        : "#09090B"
+      : screen === "app" && activeTab === "home"
+      ? "#0F766E"
+      : screen === "intro" || screen === "login" || screen === "register"
+      ? "#E5F7F4"
+      : "#F8FAFC";
+
+    document.documentElement.style.backgroundColor = pageBg;
+    document.body.style.backgroundColor = pageBg;
+
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    meta.content = statusBarColor;
+  }, [hydrated, screen, theme, activeTab]);
 
   const [users, setUsers] = useState<UserAccount[]>([DEMO_USER_ACCOUNT]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
@@ -162,6 +235,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const storedTheme = safeReadJSON<ThemeMode>(STORAGE_KEYS.THEME, "light");
     setTheme(storedTheme);
     document.documentElement.classList.toggle("dark", storedTheme === "dark");
+
+    const storedTimeFormat = safeReadJSON<TimeFormat>(
+      STORAGE_KEYS.TIME_FORMAT,
+      "24h"
+    );
+    setTimeFormatState(storedTimeFormat === "12h" ? "12h" : "24h");
 
     let storedUsers = safeReadJSON<UserAccount[]>(STORAGE_KEYS.USERS, []);
     if (!storedUsers.some((u) => u.id === DEMO_USER_ID)) {
@@ -211,6 +290,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           found.id === DEMO_USER_ID ? createDemoAcademicData() : createEmptyAcademicData()
         );
         setAcademicData(data);
+        const savedReadAt = safeReadJSON<string | null>(
+          `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${found.id}`,
+          null
+        );
+        setNotifsLastReadAt(savedReadAt);
       }
     }
 
@@ -228,6 +312,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setThemeMode(theme === "dark" ? "light" : "dark");
   }, [theme, setThemeMode]);
+
+  const setTimeFormat = useCallback((fmt: TimeFormat) => {
+    setTimeFormatState(fmt);
+    safeWriteJSON(STORAGE_KEYS.TIME_FORMAT, fmt);
+  }, []);
 
   const markIntroSeen = useCallback(() => {
     setIntroSeen(true);
@@ -265,6 +354,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       safeWriteJSON(dataKey, data);
     }
     setAcademicData(data);
+    const savedReadAt = safeReadJSON<string | null>(
+      `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${user.id}`,
+      null
+    );
+    setNotifsLastReadAt(savedReadAt);
     setActiveTab("home");
     setScreen("app");
   }, []);
@@ -445,8 +539,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const markAllNotifsRead = useCallback(() => {
-    setNotifsLastReadAt(new Date().toISOString());
-  }, []);
+    const nowIso = new Date().toISOString();
+    setNotifsLastReadAt(nowIso);
+    if (currentUser) {
+      safeWriteJSON(`${STORAGE_KEYS.NOTIFS_READ_PREFIX}${currentUser.id}`, nowIso);
+    }
+  }, [currentUser]);
 
   const resetCurrentUserData = useCallback(() => {
     if (!currentUser) return;
@@ -671,6 +769,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
+
+  const hasUnreadNotifs = (() => {
+    const hasNewAnnouncement = myClassAnnouncements.some(
+      (ann) =>
+        !notifsLastReadAt ||
+        new Date(ann.createdAt).getTime() > new Date(notifsLastReadAt).getTime()
+    );
+    if (hasNewAnnouncement) return true;
+    const hasUrgentTask = academicData.tasks.some(isTaskUrgent);
+    return !notifsLastReadAt && hasUrgentTask;
+  })();
 
   const addStudyGroup = useCallback(
     (input: { name: string; course: string; memberCount: number }) => {
@@ -927,6 +1036,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.localStorage.removeItem(STORAGE_KEYS.SESSION);
     }
     setAcademicData(createEmptyAcademicData());
+    setNotifsLastReadAt(null);
     setScreen("login");
   }, []);
 
@@ -937,6 +1047,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         theme,
         toggleTheme,
         setThemeMode,
+        timeFormat,
+        setTimeFormat,
         screen,
         setScreen,
         prefilledEmail,
@@ -960,6 +1072,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         classRegistry,
         myClassAnnouncements,
         notifsLastReadAt,
+        hasUnreadNotifs,
         markAllNotifsRead,
         createClassRoom,
         joinClassByCode,

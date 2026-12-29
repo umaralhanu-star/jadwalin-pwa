@@ -28,7 +28,8 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { getTodayDayName } from "@/lib/dateUtils";
+import { useBackHandler } from "@/lib/backNavigation";
+import { getRealTodayDayName } from "@/lib/dateUtils";
 
 interface ProfilTabProps {
   onOpenWaModal: () => void;
@@ -68,8 +69,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     currentUser,
     academicData,
     theme,
-    toggleTheme,
     setThemeMode,
+    timeFormat,
+    setTimeFormat,
     setActiveTab,
     updateCurrentUserProfile,
     changePassword,
@@ -81,13 +83,13 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [subView, setSubView] = useState<"main" | "account" | "settings">(
     "main"
   );
+  useBackHandler(subView !== "main", () => setSubView("main"), 50);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showFaqModal, setShowFaqModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
-  const [timeFormat, setTimeFormat] = useState<"24 Jam" | "12 Jam">("24 Jam");
 
   // Edit profile state
   const [editName, setEditName] = useState(currentUser?.name || "");
@@ -112,7 +114,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
 
-  const todayName = getTodayDayName();
+  const todayName = getRealTodayDayName();
   const initial = (currentUser?.name || "J").charAt(0).toUpperCase();
 
   const stats = useMemo(() => {
@@ -120,9 +122,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     const active = academicData.tasks.filter(
       (t) => t.status !== "selesai"
     ).length;
-    const todayClasses = academicData.schedules.filter(
-      (s) => s.day === todayName
-    ).length;
+    const todayClasses = todayName
+      ? academicData.schedules.filter((s) => s.day === todayName).length
+      : 0;
     return { done, active, todayClasses };
   }, [academicData, todayName]);
 
@@ -189,7 +191,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   /* ---------- Sub-screen 1: Akun Saya (Lengkap) ---------- */
   if (subView === "account") {
     return (
-      <div className="px-5 pt-6 space-y-5">
+      <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -403,7 +405,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   /* ---------- Sub-screen 2: Pengaturan ---------- */
   if (subView === "settings") {
     return (
-      <div className="px-5 pt-6 space-y-6">
+      <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-6">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -473,7 +475,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <button
               type="button"
               onClick={() =>
-                setTimeFormat((t) => (t === "24 Jam" ? "12 Jam" : "24 Jam"))
+                setTimeFormat(timeFormat === "24h" ? "12h" : "24h")
               }
               className="w-full px-4 py-3.5 flex items-center justify-between text-sm hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer"
             >
@@ -482,7 +484,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 Format Waktu
               </span>
               <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
-                {timeFormat} <ChevronRight className="w-4 h-4" />
+                {timeFormat === "24h" ? "24 Jam" : "12 Jam (AM/PM)"}{" "}
+                <ChevronRight className="w-4 h-4" />
               </span>
             </button>
           </div>
@@ -706,26 +709,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
   /* ---------- Main Profil View ---------- */
   return (
-    <div className="px-5 pt-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="w-9" />
-        <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-          Profil
-        </h1>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Ubah tema"
-          className="h-9 w-9 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] flex items-center justify-center text-slate-600 dark:text-zinc-300 cursor-pointer"
-        >
-          {theme === "dark" ? (
-            <Sun className="w-4 h-4" />
-          ) : (
-            <Moon className="w-4 h-4" />
-          )}
-        </button>
-      </div>
+    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
+      <h1 className="text-center text-base font-bold tracking-tight">Profil</h1>
 
       {/* Identity Row */}
       <div className="flex items-center justify-between gap-3">

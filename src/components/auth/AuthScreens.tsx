@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { JadwalinLogo } from "@/components/brand/JadwalinLogo";
+import { useBackHandler } from "@/lib/backNavigation";
 
 function AuthHeader({ compact = false }: { compact?: boolean }) {
   return (
@@ -541,6 +542,8 @@ function BottomSheetModal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useBackHandler(true, onClose, 100);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}

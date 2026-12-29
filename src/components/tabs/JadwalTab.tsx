@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   Calendar,
   CalendarPlus,
   CheckCircle2,
@@ -13,24 +14,39 @@ import {
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import {
+  formatClockTime,
   getCurrentWeekDates,
+  getRealTodayDayName,
   getTodayDayName,
   WEEKDAYS,
 } from "@/lib/dateUtils";
-import { parseIcsContent, SAMPLE_DEMO_ICS } from "@/lib/icsParser";
+import { getSampleDemoIcs, parseIcsContent } from "@/lib/icsParser";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 export function JadwalTab() {
-  const { academicData, addSchedule, deleteSchedule, importFromIcs } = useApp();
+  const { academicData, timeFormat, addSchedule, deleteSchedule, importFromIcs } =
+    useApp();
 
-  const weekDates = useMemo(() => getCurrentWeekDates(), []);
-  const todayName = getTodayDayName();
-  const [selectedDay, setSelectedDay] = useState<DayName>(todayName);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const weekDates = useMemo(() => getCurrentWeekDates(now), [now]);
+  const realTodayName = getRealTodayDayName(now);
+  const [selectedDay, setSelectedDay] = useState<DayName>(() =>
+    getTodayDayName()
+  );
   const [query, setQuery] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [showIcsModal, setShowIcsModal] = useState(false);
-  const [icsFeedback, setIcsFeedback] = useState<string | null>(null);
+  const [icsFeedback, setIcsFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
   const [selectedItem, setSelectedItem] = useState<ScheduleItem | null>(null);
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState(false);
 
   // Add schedule form
   const [course, setCourse] = useState("");
@@ -39,8 +55,13 @@ export function JadwalTab() {
   const [endTime, setEndTime] = useState("10:40");
   const [room, setRoom] = useState("Ruang B-101");
   const [type, setType] = useState<ScheduleItem["type"]>("Kuliah");
+  const [formErr, setFormErr] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(
+    now.getMinutes()
+  ).padStart(2, "0")}`;
 
   const daySchedules = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -55,11 +76,22 @@ export function JadwalTab() {
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [academicData.schedules, selectedDay, query]);
 
+  const nextScheduleId = useMemo(() => {
+    if (!realTodayName || selectedDay !== realTodayName) return null;
+    const upcoming = daySchedules.find((s) => s.startTime > currentHHMM);
+    return upcoming?.id ?? null;
+  }, [daySchedules, realTodayName, selectedDay, currentHHMM]);
+
   const selectedDateInfo = weekDates.find((w) => w.day === selectedDay);
 
   const handleAddSchedule = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormErr(null);
     if (!course.trim()) return;
+    if (endTime <= startTime) {
+      setFormErr("Jam selesai harus lebih akhir dari jam mulai.");
+      return;
+    }
     addSchedule({
       day,
       course: course.trim(),
@@ -75,14 +107,22 @@ export function JadwalTab() {
 
   const handleIcsText = (text: string) => {
     const parsed = parseIcsContent(text);
+    if (parsed.tasks.length === 0 && parsed.schedules.length === 0) {
+      setIcsFeedback({
+        type: "err",
+        text: "Tidak ditemukan acara VEVENT yang valid di file .ics.",
+      });
+      return;
+    }
     const res = importFromIcs(parsed);
-    setIcsFeedback(
-      `Berhasil mengimpor ${res.addedSchedules} jadwal dan ${res.addedTasks} tugas.`
-    );
+    setIcsFeedback({
+      type: "ok",
+      text: `Berhasil mengimpor ${res.addedSchedules} jadwal dan ${res.addedTasks} tugas.`,
+    });
   };
 
   return (
-    <div className="px-5 pt-6 space-y-5">
+    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <button
@@ -175,10 +215,7 @@ export function JadwalTab() {
       {/* Selected Day Header */}
       <div className="flex items-center justify-between pt-1">
         <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
-          {selectedDay}, {selectedDateInfo?.dateNum}{" "}
-          {new Intl.DateTimeFormat("id-ID", { month: "long" }).format(
-            new Date()
-          )}
+          {selectedDay}, {selectedDateInfo?.dateNum} {selectedDateInfo?.monthLabel}
         </h2>
         <span className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
           Pekan ini
@@ -211,27 +248,46 @@ export function JadwalTab() {
         </div>
       ) : (
         <div className="space-y-2">
-          {daySchedules.map((sch, idx) => {
-            const isNext = selectedDay === todayName && idx === 0;
+          {daySchedules.map((sch) => {
+            const isTodaySelected = Boolean(
+              realTodayName && selectedDay === realTodayName
+            );
+            const isOngoing =
+              isTodaySelected &&
+              sch.startTime <= currentHHMM &&
+              sch.endTime > currentHHMM;
+            const isPast = isTodaySelected && sch.endTime <= currentHHMM;
+            const isNext = !isOngoing && sch.id === nextScheduleId;
+            const statusLabel = isOngoing
+              ? "Berlangsung"
+              : isNext
+              ? "Berikutnya"
+              : null;
+            const startLabel = formatClockTime(sch.startTime, timeFormat);
+            const endLabel = formatClockTime(sch.endTime, timeFormat);
+
             return (
               <div
                 key={sch.id}
-                onClick={() => setSelectedItem(sch)}
+                onClick={() => {
+                  setSelectedItem(sch);
+                  setConfirmDeleteItem(false);
+                }}
                 className={`rounded-xl bg-white dark:bg-[#18181B] p-3.5 border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                  isNext
+                  statusLabel
                     ? "border-[#0F766E]/40 dark:border-[#14B8A6]/40"
                     : "border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20"
-                }`}
+                } ${isPast ? "opacity-60" : ""}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`h-11 w-14 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
-                      isNext
+                    className={`h-11 min-w-14 px-2 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
+                      statusLabel
                         ? "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
                         : "bg-slate-100 dark:bg-zinc-800/80 text-slate-700 dark:text-zinc-300"
                     }`}
                   >
-                    {sch.startTime.replace(":", ".")}
+                    {startLabel}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -245,14 +301,13 @@ export function JadwalTab() {
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
-                      {sch.room} · {sch.startTime.replace(":", ".")} –{" "}
-                      {sch.endTime.replace(":", ".")}
+                      {sch.room} · {startLabel} – {endLabel}
                     </p>
                   </div>
                 </div>
-                {isNext && (
+                {statusLabel && (
                   <span className="px-2 py-0.5 rounded-md bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6] text-[10px] font-bold shrink-0">
-                    Berikutnya
+                    {statusLabel}
                   </span>
                 )}
               </div>
@@ -264,7 +319,10 @@ export function JadwalTab() {
       {/* Detail / Delete Schedule Sheet */}
       <BottomSheet
         open={Boolean(selectedItem)}
-        onClose={() => setSelectedItem(null)}
+        onClose={() => {
+          setSelectedItem(null);
+          setConfirmDeleteItem(false);
+        }}
         title={selectedItem?.course || "Detail Jadwal"}
         badge={selectedItem?.day}
       >
@@ -274,8 +332,9 @@ export function JadwalTab() {
               <p>
                 <span className="text-slate-400 dark:text-zinc-500">Waktu:</span>{" "}
                 <strong>
-                  {selectedItem.startTime.replace(":", ".")} –{" "}
-                  {selectedItem.endTime.replace(":", ".")} WIB
+                  {formatClockTime(selectedItem.startTime, timeFormat)} –{" "}
+                  {formatClockTime(selectedItem.endTime, timeFormat)}
+                  {timeFormat === "24h" ? " WIB" : ""}
                 </strong>
               </p>
               <p>
@@ -287,16 +346,41 @@ export function JadwalTab() {
                 <strong>{selectedItem.type}</strong>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                deleteSchedule(selectedItem.id);
-                setSelectedItem(null);
-              }}
-              className="w-full py-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Trash2 className="w-4 h-4" /> Hapus Jadwal Ini
-            </button>
+            {confirmDeleteItem ? (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                  Yakin ingin menghapus jadwal &ldquo;{selectedItem.course}&rdquo;?
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteItem(false)}
+                    className="flex-1 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/[0.08] text-xs font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteSchedule(selectedItem.id);
+                      setSelectedItem(null);
+                      setConfirmDeleteItem(false);
+                    }}
+                    className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Ya, Hapus
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteItem(true)}
+                className="w-full py-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" /> Hapus Jadwal Ini
+              </button>
+            )}
           </div>
         )}
       </BottomSheet>
@@ -304,7 +388,10 @@ export function JadwalTab() {
       {/* Add Schedule Modal */}
       <BottomSheet
         open={showAddModal}
-        onClose={() => setShowAddModal(false)}
+        onClose={() => {
+          setShowAddModal(false);
+          setFormErr(null);
+        }}
         title="Tambah Jadwal Kuliah"
         badge="Input Manual"
       >
@@ -358,7 +445,10 @@ export function JadwalTab() {
               <input
                 type="time"
                 value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                onChange={(e) => {
+                  setStartTime(e.target.value);
+                  setFormErr(null);
+                }}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
               />
             </div>
@@ -367,11 +457,20 @@ export function JadwalTab() {
               <input
                 type="time"
                 value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                onChange={(e) => {
+                  setEndTime(e.target.value);
+                  setFormErr(null);
+                }}
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
               />
             </div>
           </div>
+          {formErr && (
+            <p className="text-xs font-semibold text-red-500 flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              {formErr}
+            </p>
+          )}
           <div>
             <label className="block text-xs font-bold mb-1">Ruangan</label>
             <input
@@ -433,15 +532,25 @@ export function JadwalTab() {
           </button>
           <button
             type="button"
-            onClick={() => handleIcsText(SAMPLE_DEMO_ICS)}
+            onClick={() => handleIcsText(getSampleDemoIcs())}
             className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold cursor-pointer"
           >
             Coba Impor File .ics Contoh
           </button>
           {icsFeedback && (
-            <div className="rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 p-3 text-[#0F766E] dark:text-[#14B8A6] font-bold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{icsFeedback}</span>
+            <div
+              className={`rounded-xl p-3 font-bold flex items-center gap-2 ${
+                icsFeedback.type === "ok"
+                  ? "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
+                  : "bg-red-500/10 text-red-600 dark:text-red-400"
+              }`}
+            >
+              {icsFeedback.type === "ok" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{icsFeedback.text}</span>
             </div>
           )}
         </div>

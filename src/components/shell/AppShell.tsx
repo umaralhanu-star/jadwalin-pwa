@@ -20,12 +20,11 @@ export function AppShell() {
   const [showNotifs, setShowNotifs] = useState(false);
 
   return (
-    <div className="relative min-h-dvh w-full bg-[#F8FAFC] dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 pb-28">
+    <div className={`relative min-h-dvh w-full ${activeTab === "home" ? "bg-[#FAFAFA]" : "bg-[#F8FAFC]"} dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 pb-[calc(6rem+env(safe-area-inset-bottom))]`}>
       <PwaInstallBanner />
       {activeTab === "home" && (
         <HomeTab
           onOpenAlin={() => setShowAlinModal(true)}
-          onOpenWaModal={() => setShowWaModal(true)}
           onOpenNotifs={() => setShowNotifs(true)}
         />
       )}

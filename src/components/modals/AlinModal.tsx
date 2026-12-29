@@ -13,7 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { WEEKDAYS } from "@/lib/dateUtils";
+import { useBackHandler } from "@/lib/backNavigation";
+import { toLocalDatetimeInput, WEEKDAYS } from "@/lib/dateUtils";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 interface AlinModalProps {
@@ -55,19 +56,56 @@ const STARTER_PROMPTS = [
   "Jadwal kuliah hari ini apa saja?",
 ];
 
-function toDatetimeLocal(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) {
-    const fallback = new Date();
-    fallback.setDate(fallback.getDate() + 1);
-    fallback.setHours(23, 59, 0, 0);
-    return fallback.toISOString().slice(0, 16);
-  }
-  const offset = d.getTimezoneOffset() * 60000;
-  return new Date(d.getTime() - offset).toISOString().slice(0, 16);
+function compressImageForAlin(
+  file: File
+): Promise<{ dataUrl: string; base64: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const originalDataUrl = String(reader.result || "");
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1280;
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          const fallbackBase64 = originalDataUrl.split(",")[1] || "";
+          return resolve({
+            dataUrl: originalDataUrl,
+            base64: fallbackBase64,
+            mimeType: file.type || "image/jpeg",
+          });
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressedUrl = canvas.toDataURL("image/jpeg", 0.8);
+        resolve({
+          dataUrl: compressedUrl,
+          base64: compressedUrl.split(",")[1] || "",
+          mimeType: "image/jpeg",
+        });
+      };
+      img.onerror = reject;
+      img.src = originalDataUrl;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 export function AlinModal({ open, onClose }: AlinModalProps) {
+  useBackHandler(open, onClose, 100);
   const { currentUser, academicData, addTask, addSchedule } = useApp();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -77,6 +115,9 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
   const [imageMime, setImageMime] = useState<string>("image/png");
   const [loading, setLoading] = useState(false);
   const [engineStatus, setEngineStatus] = useState<string>("Gemini AI");
+  const [scheduleDraftError, setScheduleDraftError] = useState<string | null>(
+    null
+  );
 
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
@@ -89,18 +130,17 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
     }
   }, [open, messages.length, loading]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImageMime(file.type || "image/png");
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImagePreview(reader.result);
-        setImageBase64(reader.result.split(",")[1] || "");
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageForAlin(file);
+      setImagePreview(compressed.dataUrl);
+      setImageBase64(compressed.base64);
+      setImageMime(compressed.mimeType);
+    } catch {
+      // Ignore unreadable image file
+    }
     e.target.value = "";
   };
 
@@ -189,7 +229,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
         aiMsg.taskDraft = {
           title: data.task.title || "Tugas Baru",
           course: data.task.course || "Mata Kuliah Umum",
-          deadline: toDatetimeLocal(data.task.deadline),
+          deadline: toLocalDatetimeInput(data.task.deadline),
           notes: data.task.notes || "",
           elenaUrl: data.task.elenaUrl || "https://elena.nurulfikri.ac.id",
         };
@@ -271,6 +311,14 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
   };
 
   const saveMsgSchedules = (msgId: string, drafts: ExtractedScheduleDraft[]) => {
+    const invalid = drafts.find((s) => s.endTime <= s.startTime);
+    if (invalid) {
+      setScheduleDraftError(
+        `Jam selesai "${invalid.course || "Jadwal"}" harus lebih akhir dari jam mulai.`
+      );
+      return;
+    }
+    setScheduleDraftError(null);
     for (const s of drafts) {
       addSchedule({
         day: s.day,
@@ -305,7 +353,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
           className="fixed inset-0 z-50 mx-auto w-full max-w-[430px] h-dvh flex flex-col bg-[#F8FAFC] dark:bg-[#09090B] text-slate-900 dark:text-zinc-100"
         >
           {/* Full-Screen Top Header */}
-          <header className="shrink-0 px-4 py-3.5 bg-white/95 dark:bg-[#0F1115]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+          <header className="shrink-0 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 bg-white/95 dark:bg-[#0F1115]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -478,7 +526,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                                   }
                                   className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs font-bold"
                                 />
-                                <div className="grid grid-cols-3 gap-1.5">
+                                <div className="grid grid-cols-2 gap-1.5">
                                   <select
                                     value={sch.day}
                                     onChange={(e) =>
@@ -495,16 +543,6 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                                     ))}
                                   </select>
                                   <input
-                                    type="time"
-                                    value={sch.startTime}
-                                    onChange={(e) =>
-                                      updateMsgScheduleDraft(msg.id, idx, {
-                                        startTime: e.target.value,
-                                      })
-                                    }
-                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
-                                  />
-                                  <input
                                     type="text"
                                     value={sch.room}
                                     onChange={(e) =>
@@ -512,11 +550,43 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                                         room: e.target.value,
                                       })
                                     }
+                                    placeholder="Ruangan"
+                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
+                                  />
+                                </div>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <input
+                                    type="time"
+                                    aria-label="Jam mulai"
+                                    value={sch.startTime}
+                                    onChange={(e) => {
+                                      setScheduleDraftError(null);
+                                      updateMsgScheduleDraft(msg.id, idx, {
+                                        startTime: e.target.value,
+                                      });
+                                    }}
+                                    className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
+                                  />
+                                  <input
+                                    type="time"
+                                    aria-label="Jam selesai"
+                                    value={sch.endTime}
+                                    onChange={(e) => {
+                                      setScheduleDraftError(null);
+                                      updateMsgScheduleDraft(msg.id, idx, {
+                                        endTime: e.target.value,
+                                      });
+                                    }}
                                     className="px-2 py-1.5 rounded-md border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-[11px]"
                                   />
                                 </div>
                               </div>
                             ))}
+                            {scheduleDraftError && (
+                              <p className="text-[11px] font-semibold text-red-500">
+                                {scheduleDraftError}
+                              </p>
+                            )}
                             <button
                               type="button"
                               onClick={() =>

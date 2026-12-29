@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AnimatePresence, motion, PanInfo } from "framer-motion";
+import { useBackHandler } from "@/lib/backNavigation";
 import {
   ArrowDown,
   ArrowRight,
@@ -63,6 +64,8 @@ export function IntroSlides({
       setStep((s) => s - 1);
     }
   };
+
+  useBackHandler(step > 0, goPrev, 50);
 
   const handleDragEnd = (
     _: MouseEvent | TouchEvent | PointerEvent,

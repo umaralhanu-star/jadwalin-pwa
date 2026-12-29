@@ -1,4 +1,4 @@
-import { DayName, TaskItem, TaskStatus } from "@/types/jadwalin";
+import { DayName, TaskItem, TaskStatus, TimeFormat } from "@/types/jadwalin";
 
 export const WEEKDAYS: DayName[] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"];
 
@@ -10,20 +10,61 @@ export const DAY_SHORT: Record<DayName, string> = {
   Jumat: "Jum",
 };
 
-export function getTodayDayName(): DayName {
-  const jsDay = new Date().getDay(); // 0=Sun, 1=Mon...
+/**
+ * Returns today's weekday name on Mon-Fri, or null on Saturday/Sunday.
+ */
+export function getRealTodayDayName(now: Date = new Date()): DayName | null {
+  const jsDay = now.getDay(); // 0=Sun, 1=Mon...6=Sat
   if (jsDay >= 1 && jsDay <= 5) {
     return WEEKDAYS[jsDay - 1];
   }
-  return "Senin";
+  return null;
 }
 
-export function getCurrentWeekDates(): { day: DayName; short: string; dateNum: number }[] {
-  const now = new Date();
+/**
+ * Returns today's weekday name for default day selectors (falls back to Senin on weekends).
+ */
+export function getTodayDayName(now: Date = new Date()): DayName {
+  return getRealTodayDayName(now) ?? "Senin";
+}
+
+/**
+ * Converts a Date or ISO string into local YYYY-MM-DDTHH:mm for <input type="datetime-local">.
+ */
+export function toLocalDatetimeInput(input?: Date | string): string {
+  const d =
+    input instanceof Date
+      ? new Date(input.getTime())
+      : input
+      ? new Date(input)
+      : new Date();
+  if (Number.isNaN(d.getTime())) {
+    const fallback = new Date();
+    fallback.setDate(fallback.getDate() + 1);
+    fallback.setHours(23, 59, 0, 0);
+    return toLocalDatetimeInput(fallback);
+  }
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+export function getCurrentWeekDates(now: Date = new Date()): {
+  day: DayName;
+  short: string;
+  dateNum: number;
+  monthLabel: string;
+  date: Date;
+}[] {
   const jsDay = now.getDay();
   const diffToMonday = jsDay === 0 ? 1 : 1 - jsDay;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + diffToMonday);
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  monday.setDate(monday.getDate() + diffToMonday);
+
+  const monthFmt = new Intl.DateTimeFormat("id-ID", { month: "long" });
 
   return WEEKDAYS.map((day, idx) => {
     const d = new Date(monday);
@@ -32,11 +73,37 @@ export function getCurrentWeekDates(): { day: DayName; short: string; dateNum: n
       day,
       short: DAY_SHORT[day],
       dateNum: d.getDate(),
+      monthLabel: monthFmt.format(d),
+      date: d,
     };
   });
 }
 
-export function formatDeadlineRelative(iso: string): {
+/**
+ * Formats an "HH:MM" time string according to user's 24h or 12h preference.
+ */
+export function formatClockTime(
+  hhmm: string,
+  timeFormat: TimeFormat = "24h"
+): string {
+  const parts = hhmm.split(":");
+  if (parts.length < 2) return hhmm.replace(":", ".");
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm.replace(":", ".");
+  const mm = String(m).padStart(2, "0");
+  if (timeFormat === "12h") {
+    const suffix = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${mm} ${suffix}`;
+  }
+  return `${String(h).padStart(2, "0")}.${mm}`;
+}
+
+export function formatDeadlineRelative(
+  iso: string,
+  timeFormat: TimeFormat = "24h"
+): {
   label: string;
   timeText: string;
   isUrgent: boolean;
@@ -55,7 +122,10 @@ export function formatDeadlineRelative(iso: string): {
 
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
-  const timeText = `${hh}.${mm} WIB`;
+  const timeText =
+    timeFormat === "12h"
+      ? formatClockTime(`${hh}:${mm}`, "12h")
+      : `${hh}.${mm} WIB`;
 
   if (diffDays < 0) {
     return { label: "Terlewat", timeText, isUrgent: true };

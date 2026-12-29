@@ -18,7 +18,13 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { formatDeadlineRelative, WEEKDAYS } from "@/lib/dateUtils";
+import { useBackHandler } from "@/lib/backNavigation";
+import {
+  formatClockTime,
+  formatDeadlineRelative,
+  toLocalDatetimeInput,
+  WEEKDAYS,
+} from "@/lib/dateUtils";
 import { ClassRoom, DayName, ScheduleItem, StudyGroup } from "@/types/jadwalin";
 
 const DEMO_CODES = ["BISDIG-26A", "UIUX-26B", "STAT-26C"];
@@ -27,6 +33,7 @@ export function KelasTab() {
   const {
     academicData,
     classRegistry,
+    timeFormat,
     createClassRoom,
     joinClassByCode,
     leaveClassRoom,
@@ -65,6 +72,11 @@ export function KelasTab() {
   const [adminMode, setAdminMode] = useState<
     "overview" | "add_task" | "add_schedule" | "add_announcement"
   >("overview");
+  useBackHandler(
+    Boolean(selectedClass) && adminMode !== "overview",
+    () => setAdminMode("overview"),
+    120
+  );
   const [admAnnTitle, setAdmAnnTitle] = useState("");
   const [admAnnMsg, setAdmAnnMsg] = useState("");
   const [admAnnPriority, setAdmAnnPriority] = useState<"info" | "penting">(
@@ -76,7 +88,7 @@ export function KelasTab() {
     const d = new Date();
     d.setDate(d.getDate() + 3);
     d.setHours(23, 59, 0, 0);
-    return d.toISOString().slice(0, 16);
+    return toLocalDatetimeInput(d);
   });
   const [admSchCourse, setAdmSchCourse] = useState("");
   const [admSchDay, setAdmSchDay] = useState<DayName>("Senin");
@@ -84,6 +96,7 @@ export function KelasTab() {
   const [admSchEnd, setAdmSchEnd] = useState("10:40");
   const [admSchRoom, setAdmSchRoom] = useState("Ruang B-101");
   const [admSchType, setAdmSchType] = useState<ScheduleItem["type"]>("Kuliah");
+  const [admSchErr, setAdmSchErr] = useState<string | null>(null);
 
   // Add group form
   const [grpName, setGrpName] = useState("");
@@ -162,7 +175,12 @@ export function KelasTab() {
 
   const handleAdminAddSchedule = (e: React.FormEvent) => {
     e.preventDefault();
+    setAdmSchErr(null);
     if (!selectedClass || !admSchCourse.trim()) return;
+    if (admSchEnd <= admSchStart) {
+      setAdmSchErr("Jam selesai harus lebih akhir dari jam mulai.");
+      return;
+    }
     addClassScheduleAsAdmin(selectedClass.code, {
       day: admSchDay,
       course: admSchCourse.trim(),
@@ -221,7 +239,7 @@ export function KelasTab() {
   }, [classRegistry, selectedClass]);
 
   return (
-    <div className="px-5 pt-6 space-y-5">
+    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="w-9" />
@@ -730,16 +748,27 @@ export function KelasTab() {
                   <input
                     type="time"
                     value={admSchStart}
-                    onChange={(e) => setAdmSchStart(e.target.value)}
+                    onChange={(e) => {
+                      setAdmSchStart(e.target.value);
+                      setAdmSchErr(null);
+                    }}
                     className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
                   />
                   <input
                     type="time"
                     value={admSchEnd}
-                    onChange={(e) => setAdmSchEnd(e.target.value)}
+                    onChange={(e) => {
+                      setAdmSchEnd(e.target.value);
+                      setAdmSchErr(null);
+                    }}
                     className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
                   />
                 </div>
+                {admSchErr && (
+                  <p className="text-[11px] font-semibold text-red-500">
+                    {admSchErr}
+                  </p>
+                )}
                 <input
                   type="text"
                   value={admSchRoom}
@@ -807,7 +836,7 @@ export function KelasTab() {
                   >
                     <span className="font-semibold truncate">{t.title}</span>
                     <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
-                      {formatDeadlineRelative(t.deadline).label}
+                      {formatDeadlineRelative(t.deadline, timeFormat).label}
                     </span>
                   </div>
                 ))
@@ -828,7 +857,7 @@ export function KelasTab() {
                   >
                     <span className="font-semibold truncate">{s.course}</span>
                     <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
-                      {s.day}, {s.startTime}
+                      {s.day}, {formatClockTime(s.startTime, timeFormat)}
                     </span>
                   </div>
                 ))

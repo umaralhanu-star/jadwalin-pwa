@@ -1,450 +1,201 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import {
-  ArrowRight,
-  Bell,
-  ExternalLink,
-  Moon,
-  Plus,
-  Search,
-  Sparkles,
-  Sun,
-  Users,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowRight, Bell, ExternalLink, Plus, Search, Users } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { JadwalinLogo } from "@/components/brand/JadwalinLogo";
+import { JadwalinLogo, JadwalinStar } from "@/components/brand/JadwalinLogo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import {
+  formatClockTime,
   formatDeadlineRelative,
-  getStatusBadgeStyle,
+  getRealTodayDayName,
   getStatusLabel,
-  getTodayDayName,
   isTaskUrgent,
 } from "@/lib/dateUtils";
-import { TaskItem, TaskStatus } from "@/types/jadwalin";
+import type { ScheduleItem, TaskItem, TaskStatus } from "@/types/jadwalin";
 
 interface HomeTabProps {
   onOpenAlin: () => void;
-  onOpenWaModal: () => void;
   onOpenNotifs: () => void;
 }
 
-export function HomeTab({
-  onOpenAlin,
-  onOpenWaModal,
-  onOpenNotifs,
-}: HomeTabProps) {
-  const {
-    currentUser,
-    academicData,
-    myClassAnnouncements,
-    notifsLastReadAt,
-    setActiveTab,
-    theme,
-    toggleTheme,
-    updateTaskStatus,
-  } = useApp();
+const accent = "text-teal-brand dark:text-teal-400";
+const muted = "text-slate-600 dark:text-zinc-400";
 
+function SectionTitle({ title, onClick }: { title: string; onClick: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 mb-2">
+      <h2 className="text-[17px] font-bold tracking-tight">{title}</h2>
+      <button onClick={onClick} className={`py-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}>
+        Lihat semua
+      </button>
+    </div>
+  );
+}
+
+export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
+  const { currentUser, academicData, hasUnreadNotifs, timeFormat,
+    setActiveTab, updateTaskStatus } = useApp();
   const [query, setQuery] = useState("");
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
+  const [schedule, setSchedule] = useState<ScheduleItem | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const clock = (value: string) => formatClockTime(value, timeFormat);
 
-  const todayName = getTodayDayName();
-  const initial = (currentUser?.name || "J").charAt(0).toUpperCase();
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
-  const todaySchedules = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return academicData.schedules
-      .filter((s) => s.day === todayName)
-      .filter(
-        (s) =>
-          !q ||
-          s.course.toLowerCase().includes(q) ||
-          s.room.toLowerCase().includes(q)
-      );
-  }, [academicData.schedules, todayName, query]);
-
-  const urgentTasks = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return academicData.tasks
-      .filter((t) => t.status !== "selesai")
-      .filter(
-        (t) =>
-          !q ||
-          t.title.toLowerCase().includes(q) ||
-          t.course.toLowerCase().includes(q)
-      )
-      .sort(
-        (a, b) =>
-          new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
-      );
-  }, [academicData.tasks, query]);
-
-  const urgentCount = useMemo(
-    () => academicData.tasks.filter(isTaskUrgent).length,
-    [academicData.tasks]
-  );
-
-  const hasUnreadNotifs =
-    !notifsLastReadAt && (urgentCount > 0 || myClassAnnouncements.length > 0);
-
-  const isEmpty =
-    academicData.tasks.length === 0 && academicData.schedules.length === 0;
+  const q = query.trim().toLowerCase();
+  const today = getRealTodayDayName(now);
+  const time = now.toTimeString().slice(0, 5);
+  const todaysClasses = today
+    ? academicData.schedules
+        .filter((s) => s.day === today)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    : [];
+  const next = todaysClasses.find(s => s.startTime > time);
+  const schedules = todaysClasses.filter(s => `${s.course} ${s.room}`.toLowerCase().includes(q));
+  const urgent = academicData.tasks.filter(isTaskUrgent);
+  const tasks = (q ? academicData.tasks.filter(t =>
+    t.status !== "selesai" && `${t.title} ${t.course}`.toLowerCase().includes(q)
+  ) : urgent).sort((a,b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+  const isEmpty = !academicData.tasks.length && !academicData.schedules.length;
 
   return (
     <div>
-      {/* Header: Mint in Light Mode, Pure Neutral Dark (#09090B) in Dark Mode */}
-      <div className="bg-gradient-to-b from-[#E5F7F4] to-[#F8FAFC] dark:from-[#09090B] dark:to-[#09090B] px-5 pt-6 pb-4">
-        {/* Top Row: Logo + Theme + Bell + Avatar */}
+      <header className="rounded-b-[28px] bg-teal-brand dark:bg-[#115E59] px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-white">
         <div className="flex items-center justify-between mb-5">
-          <JadwalinLogo variant="brand" size="sm" />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Ubah tema"
-              className="h-9 w-9 rounded-full bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:text-[#0F766E] dark:hover:text-[#14B8A6] transition-colors cursor-pointer"
-            >
-              {theme === "dark" ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
+          <JadwalinLogo variant="light" size="sm" />
+          <div className="flex items-center gap-3">
+            <button aria-label="Notifikasi" onClick={onOpenNotifs}
+              className="relative grid size-10 place-items-center rounded-full bg-white/10 hover:bg-white/20 cursor-pointer">
+              <Bell size={19} />
+              {hasUnreadNotifs && <span className="absolute top-2 right-2 size-2 rounded-full bg-red-400 ring-2 ring-teal-brand" />}
             </button>
-            <button
-              type="button"
-              onClick={onOpenNotifs}
-              aria-label="Notifikasi"
-              className="relative h-9 w-9 rounded-full bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] flex items-center justify-center text-slate-600 dark:text-zinc-300 cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              {hasUnreadNotifs && (
-                <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-red-500" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("profil")}
-              className="h-9 w-9 rounded-full bg-[#F5A623] text-zinc-950 font-extrabold text-sm flex items-center justify-center overflow-hidden cursor-pointer"
-            >
-              {currentUser?.avatarUrl ? (
-                <img
-                  src={currentUser.avatarUrl}
-                  alt={currentUser.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                initial
-              )}
+            <button aria-label="Buka profil" onClick={() => setActiveTab("profil")}
+              className="size-10 rounded-full overflow-hidden bg-amber-brand text-zinc-950 font-bold cursor-pointer">
+              {currentUser?.avatarUrl
+                ? <img src={currentUser.avatarUrl} alt="" className="size-full object-cover" />
+                : (currentUser?.name || "J").charAt(0).toUpperCase()}
             </button>
           </div>
         </div>
-
-        {/* Greeting */}
-        <p className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-          {new Intl.DateTimeFormat("id-ID", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          }).format(new Date())}
+        <p className="text-[13px] font-medium text-white/85">
+          {now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}
         </p>
-        <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-slate-900 dark:text-zinc-50 mt-0.5">
+        <h1 className="mt-1 text-[28px] leading-tight font-bold tracking-tight break-words">
           Halo, {currentUser?.name || "Mahasiswa"}
         </h1>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
-          {isEmpty
-            ? "Belum ada jadwal & tugas. Tambah manual atau gabung Kode Kelas."
-            : `${todaySchedules.length} kelas kuliah hari ini · ${urgentCount} tugas mepet deadline`}
+        <p className="mt-1 text-[13px] text-white/85">
+          {isEmpty ? "Yuk, susun agenda kuliahmu." : `${todaysClasses.length} kelas hari ini · ${urgent.length} tugas mendesak`}
         </p>
-
-        {/* Search Bar */}
-        <div className="mt-4 relative">
-          <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari tugas, jadwal, atau kelas"
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6] transition-colors"
-          />
-        </div>
-
-        {/* Minimalist Alin AI Banner (Single Entry Point → Full-Screen Chat) */}
-        <button
-          type="button"
-          onClick={onOpenAlin}
-          className="mt-3 w-full text-left rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0F766E]/45 dark:hover:border-[#14B8A6]/45 p-3 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 flex items-center justify-center text-[#0F766E] dark:text-[#14B8A6] shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-zinc-50">
-                Tanya Alin AI
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                Catat tugas, ekstrak jadwal/KRS, atau diskusi apa saja
-              </p>
-            </div>
-          </div>
-          <ArrowRight className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6] shrink-0" />
+        <label className="mt-5 flex items-center gap-3 rounded-2xl bg-white dark:bg-black/20 px-4 text-slate-900 dark:text-white focus-within:ring-2 ring-amber-brand">
+          <Search size={18} className="shrink-0 text-slate-500 dark:text-white/80" />
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+            aria-label="Cari tugas atau kelas hari ini" placeholder="Cari tugas atau kelas hari ini"
+            className="h-12 min-w-0 w-full bg-transparent text-sm placeholder:text-slate-500 dark:placeholder:text-white/80 outline-none" />
+        </label>
+        <button onClick={onOpenAlin}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-white/[0.12] hover:bg-white/20 transition-colors duration-200 px-4 py-3 text-left cursor-pointer">
+          <JadwalinStar size={22} className="shrink-0" />
+          <span className="flex-1">
+            <span className="block font-bold text-[15px]">Tanya Alin AI</span>
+            <span className="block text-[13px] text-white/90">Catat tugas atau pindai KRS</span>
+          </span>
+          <ArrowRight size={19} />
         </button>
+      </header>
 
-        {/* 3 Uniform Neutral Stat Cards (differentiated only by dot & number accent) */}
-        <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab("jadwal")}
-            className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-3 text-left hover:border-[#0F766E]/40 dark:hover:border-white/20 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                Kelas
-              </span>
-              <span className="h-2 w-2 rounded-full bg-[#0F766E] dark:bg-[#14B8A6]" />
-            </div>
-            <p className="text-lg font-extrabold leading-none text-slate-900 dark:text-zinc-50">
-              {todaySchedules.length}
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 truncate">
-              Hari {todayName}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("tugas")}
-            className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-3 text-left hover:border-red-400/40 dark:hover:border-white/20 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                Mepet
-              </span>
-              <span className="h-2 w-2 rounded-full bg-red-500" />
-            </div>
-            <p className="text-lg font-extrabold leading-none text-red-600 dark:text-red-400">
-              {urgentCount}
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 truncate">
-              Deadline
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenWaModal}
-            className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-3 text-left hover:border-[#0F766E]/40 dark:hover:border-white/20 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                WA H-2
-              </span>
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  currentUser?.waReminderEnabled
-                    ? "bg-emerald-500"
-                    : "bg-zinc-400 dark:bg-zinc-600"
-                }`}
-              />
-            </div>
-            <p className="text-sm font-bold leading-tight text-slate-900 dark:text-zinc-100 mt-0.5">
-              {currentUser?.waReminderEnabled ? "Aktif" : "Mati"}
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 truncate">
-              Pengingat
-            </p>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="px-5 pt-4 space-y-6">
+      <div className="px-6 pt-6 space-y-6">
         {isEmpty ? (
-          /* Guided Empty State for Clean New Accounts */
-          <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-6 text-center">
-            <div className="mx-auto h-11 w-11 rounded-xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-[#0F766E] dark:text-[#14B8A6] mb-3">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
-              Ruang Akademikmu Masih Bersih
-            </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-              Tambah tugas pertamamu atau gabung Kode Kelas agar jadwal dan
-              deadline otomatis tersusun rapi.
-            </p>
-            <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab("tugas")}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Tambah Tugas / Impor .ics
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("kelas")}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Users className="w-4 h-4" /> Gabung Kode Kelas (mis. BISDIG-26A)
-              </button>
-            </div>
-          </div>
+          <section className="text-center pt-3">
+            <h2 className="font-bold text-lg">Mulai dari agenda pertamamu</h2>
+            <p className={`mt-2 text-sm ${muted}`}>Tambah tugas, impor kalender, atau gabung kelas untuk menerima jadwal.</p>
+            <button onClick={() => setActiveTab("tugas")} className="mt-5 flex items-center gap-2 justify-center w-full py-3 bg-teal-brand text-white rounded-xl font-semibold text-sm cursor-pointer">
+              <Plus size={18} /> Tambah tugas atau impor .ics
+            </button>
+            <button onClick={() => setActiveTab("kelas")} className={`flex items-center gap-2 justify-center w-full py-3 font-semibold text-sm cursor-pointer ${accent}`}>
+              <Users size={18} /> Gabung dengan kode kelas
+            </button>
+          </section>
         ) : (
           <>
-            {/* Section: Jadwal Hari Ini */}
             <section>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold tracking-tight text-slate-900 dark:text-zinc-50">
-                    Jadwal Hari Ini
-                  </h2>
-                  <span className="text-xs font-medium text-slate-400 dark:text-zinc-500">
-                    · {todayName}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("jadwal")}
-                  className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] hover:underline cursor-pointer"
-                >
-                  Lihat semua
-                </button>
-              </div>
-
-              {todaySchedules.length === 0 ? (
-                <div className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-4 text-center text-xs text-slate-500 dark:text-zinc-400">
-                  Tidak ada kelas kuliah pada hari {todayName}.{" "}
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("jadwal")}
-                    className="font-semibold text-[#0F766E] dark:text-[#14B8A6] underline cursor-pointer"
-                  >
-                    Tambah jadwal
+              <SectionTitle title="Jadwal Hari Ini" onClick={() => setActiveTab("jadwal")} />
+              {!schedules.length && <p className={`text-sm ${muted}`}>
+                {q ? "Tidak ada kelas yang cocok hari ini." : "Tidak ada kelas hari ini."}
+              </p>}
+              {schedules.map(s => {
+                const past = s.endTime <= time;
+                const active = !past && s.startTime <= time;
+                const label = active ? "Sedang berlangsung" : next === s ? "Berikutnya" : "";
+                return (
+                  <button key={s.id} onClick={() => setSchedule(s)}
+                    className={`group grid grid-cols-[auto_12px_1fr] gap-x-3 w-full text-left pt-1 pb-5 last:pb-0 cursor-pointer ${past ? muted : ""}`}>
+                    <span className="flex flex-col justify-between tabular-nums text-sm leading-5">
+                      <span className="font-semibold">{clock(s.startTime)}</span>
+                      <span className={`text-[13px] ${muted}`}>{clock(s.endTime)}</span>
+                    </span>
+                    <span className="relative flex justify-center" aria-hidden="true">
+                      <span className="absolute top-2 -bottom-9 group-last:bottom-2 w-px bg-slate-300 dark:bg-zinc-700" />
+                      <span className={`relative mt-1.5 size-2.5 rounded-full ${label ? "bg-teal-brand dark:bg-teal-400" : "bg-slate-400 dark:bg-zinc-500"}`} />
+                    </span>
+                    <span className="min-w-0 break-words">
+                      <span className="block text-[15px] font-semibold leading-5 group-hover:underline">{s.course}</span>
+                      <span className={`block mt-1 text-[13px] ${muted}`}>{s.room}</span>
+                      {label && <span className={`block mt-1 text-xs font-semibold ${accent}`}>{label}</span>}
+                    </span>
                   </button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {todaySchedules.map((sch, idx) => (
-                    <div
-                      key={sch.id}
-                      className={`rounded-xl bg-white dark:bg-[#18181B] p-3.5 border flex items-center justify-between gap-3 ${
-                        idx === 0
-                          ? "border-[#0F766E]/35 dark:border-[#14B8A6]/35"
-                          : "border-slate-200/70 dark:border-white/[0.08]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`h-11 w-14 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0 ${
-                            idx === 0
-                              ? "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
-                              : "bg-slate-100 dark:bg-zinc-800/80 text-slate-700 dark:text-zinc-300"
-                          }`}
-                        >
-                          {sch.startTime.replace(":", ".")}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                            {sch.course}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                            {sch.room} · {sch.startTime.replace(":", ".")} –{" "}
-                            {sch.endTime.replace(":", ".")}
-                          </p>
-                        </div>
-                      </div>
-                      {idx === 0 && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6] text-[10px] font-bold shrink-0">
-                          Berikutnya
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+                );
+              })}
             </section>
-
-            {/* Section: Tugas Mepet Deadline */}
             <section>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold tracking-tight text-slate-900 dark:text-zinc-50">
-                    Tugas Mepet Deadline
-                  </h2>
-                  <span className="text-xs font-semibold text-red-500 dark:text-red-400">
-                    ({urgentTasks.length})
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("tugas")}
-                  className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] hover:underline cursor-pointer"
-                >
-                  Lihat semua
-                </button>
+              <SectionTitle title={`${q ? "Hasil tugas" : "Tugas Terdekat"} (${tasks.length})`} onClick={() => setActiveTab("tugas")} />
+              {!tasks.length && <p className={`text-sm ${muted}`}>{q ? "Tidak ada tugas yang cocok." : "Tidak ada tugas mendesak hingga lusa."}</p>}
+              <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+                {tasks.map(task => {
+                  const dl = formatDeadlineRelative(task.deadline, timeFormat);
+                  const date = Date.parse(task.deadline) < now.getTime() ? "Terlewat" : dl.label;
+                  const color = date === "Hari ini" || date === "Terlewat"
+                    ? "text-red-700 dark:text-red-400" : date === "Besok"
+                    ? "text-orange-700 dark:text-orange-400" : muted;
+                  return (
+                    <button key={task.id} onClick={() => setSelectedTask(task)}
+                      className="group flex gap-3 w-full text-left py-4 first:pt-2 cursor-pointer">
+                      <span aria-hidden="true" className={`mt-0.5 size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${task.status === "dikerjakan" ? accent : "text-slate-400"}`}>
+                        {task.status === "dikerjakan" && <span className="block w-1/2 h-full bg-current" />}
+                      </span>
+                      <span className="sr-only">{getStatusLabel(task.status)}</span>
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="block text-[15px] font-semibold group-hover:underline">{task.title}</span>
+                        <span className={`block mt-1 text-[13px] ${muted}`}>{task.course}</span>
+                      </span>
+                      <span className="text-right text-[13px] leading-[22px]">
+                        <span className={`block font-semibold ${color}`}>{date}</span>
+                        <span className={`block mt-1 tabular-nums ${muted}`}>{dl.timeText.replace(" WIB", "")}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-
-              {urgentTasks.length === 0 ? (
-                <div className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-4 text-center text-xs text-slate-500 dark:text-zinc-400">
-                  Semua tugas selesai. Tidak ada deadline mendesak saat ini.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {urgentTasks.slice(0, 3).map((task) => {
-                    const dl = formatDeadlineRelative(task.deadline);
-                    return (
-                      <div
-                        key={task.id}
-                        onClick={() => setSelectedTask(task)}
-                        className="rounded-xl bg-white dark:bg-[#18181B] p-3.5 border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 flex gap-3 cursor-pointer transition-colors"
-                      >
-                        <div
-                          className={`w-1 rounded-full shrink-0 ${
-                            dl.isUrgent ? "bg-red-500" : "bg-amber-500"
-                          }`}
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                              {task.title}
-                            </p>
-                            <span
-                              className={`text-[11px] font-bold shrink-0 ${
-                                dl.isUrgent
-                                  ? "text-red-600 dark:text-red-400"
-                                  : "text-amber-600 dark:text-amber-400"
-                              }`}
-                            >
-                              {dl.label}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
-                            {task.course} · {dl.timeText}
-                          </p>
-                          <div className="mt-2.5 flex items-center justify-between">
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${getStatusBadgeStyle(
-                                task.status
-                              )}`}
-                            >
-                              {getStatusLabel(task.status)}
-                            </span>
-                            <span className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-                              Kerjakan →
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </section>
           </>
         )}
       </div>
-
+      <BottomSheet open={!!schedule} onClose={() => setSchedule(null)} title={schedule?.course || "Detail Jadwal"} badge={schedule?.type}>
+        {schedule && <div className="space-y-2 text-sm">
+          <p>{schedule.day}, {clock(schedule.startTime)} – {clock(schedule.endTime)}</p>
+          <p>{schedule.room}</p>
+          {schedule.lecturer && <p>{schedule.lecturer}</p>}
+        </div>}
+      </BottomSheet>
       {/* Quick Task Action Sheet from Home */}
       <BottomSheet
         open={Boolean(selectedTask)}
@@ -457,8 +208,8 @@ export function HomeTab({
             <p className="text-xs text-slate-500 dark:text-zinc-400">
               Deadline:{" "}
               <strong className="text-slate-900 dark:text-zinc-100">
-                {formatDeadlineRelative(selectedTask.deadline).label},{" "}
-                {formatDeadlineRelative(selectedTask.deadline).timeText}
+                {formatDeadlineRelative(selectedTask.deadline, timeFormat).label},{" "}
+                {formatDeadlineRelative(selectedTask.deadline, timeFormat).timeText}
               </strong>
             </p>
 

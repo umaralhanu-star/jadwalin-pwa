@@ -286,15 +286,24 @@ Aturan output — WAJIB kembalikan HANYA JSON valid dengan salah satu dari 3 int
 
     let rawText: string | undefined;
     for (const url of endpoints) {
-      const geminiRes = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: payload,
-      });
-      if (geminiRes.ok) {
-        const json = await geminiRes.json();
-        rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawText) break;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      try {
+        const geminiRes = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+          signal: controller.signal,
+        });
+        if (geminiRes.ok) {
+          const json = await geminiRes.json();
+          rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (rawText) break;
+        }
+      } catch {
+        // Timeout or network error on this model endpoint; try next fallback model
+      } finally {
+        clearTimeout(timeoutId);
       }
     }
 
@@ -302,7 +311,13 @@ Aturan output — WAJIB kembalikan HANYA JSON valid dengan salah satu dari 3 int
       return NextResponse.json(runLocalFallback(body));
     }
 
-    const parsed = JSON.parse(rawText) as Omit<AlinParsedResponse, "mode">;
+    const cleanedJson = rawText
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    const parsed = JSON.parse(cleanedJson) as Omit<AlinParsedResponse, "mode">;
     const normalizedIntent =
       parsed.intent === "ADD_TASK" || parsed.intent === "ADD_SCHEDULE"
         ? parsed.intent

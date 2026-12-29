@@ -7,19 +7,23 @@ import { SplashScreen } from "@/components/onboarding/SplashScreen";
 import { IntroSlides } from "@/components/onboarding/IntroSlides";
 import { LoginScreen, RegisterScreen } from "@/components/auth/AuthScreens";
 import { AppShell } from "@/components/shell/AppShell";
+import { BackNavigationManager, useBackHandler } from "@/lib/backNavigation";
 
 export default function HomePage() {
   const { hydrated, screen, setScreen, markIntroSeen, completeSplash } =
     useApp();
 
+  useBackHandler(screen === "register", () => setScreen("login"), 10);
+
   if (!hydrated) {
     return (
-      <main className="mx-auto min-h-dvh w-full max-w-[430px] bg-[#0D7A6F] shadow-2xl" />
+      <main className="fixed inset-0 mx-auto min-h-dvh w-full max-w-[430px] bg-[#0F766E] shadow-2xl" />
     );
   }
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-[430px] bg-white dark:bg-[#09090B] shadow-2xl overflow-x-hidden relative">
+      <BackNavigationManager />
       <AnimatePresence mode="wait">
         {screen === "splash" && (
           <SplashScreen key="splash" onComplete={completeSplash} />

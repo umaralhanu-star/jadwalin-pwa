@@ -1,9 +1,10 @@
-const CACHE_NAME = "jadwalin-pwa-v2";
+const CACHE_NAME = "jadwalin-pwa-v3";
 const PRECACHE_ASSETS = [
   "/",
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
+  "/icon-512-maskable.png",
   "/apple-touch-icon.png",
   "/icon.svg",
 ];
