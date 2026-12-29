@@ -122,7 +122,6 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
   const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [imageMime, setImageMime] = useState<string>("image/png");
   const [loading, setLoading] = useState(false);
-  const [engineStatus, setEngineStatus] = useState<string>("Gemini AI");
   const [scheduleDraftError, setScheduleDraftError] = useState<string | null>(
     null
   );
@@ -224,11 +223,6 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
       });
 
       const data = await res.json();
-      setEngineStatus(
-        data.mode === "gemini"
-          ? "Gemini AI"
-          : tr(language, "Mode Cadangan Lokal", "Local Fallback Mode")
-      );
 
       const aiMsg: ChatMessage = {
         id: `a_${Date.now()}`,
@@ -399,7 +393,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#14B8A6]" />
-                  {engineStatus}
+                  {tr(language, "Asisten Akademik", "Academic Assistant")}
                 </p>
               </div>
             </div>

@@ -1,12 +1,12 @@
-const CACHE_NAME = "jadwalin-pwa-v3";
+const CACHE_NAME = "jadwalin-pwa-v4";
 const PRECACHE_ASSETS = [
   "/",
   "/manifest.webmanifest",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/icon-512-maskable.png",
-  "/apple-touch-icon.png",
-  "/icon.svg",
+  "/icon-192.png?v=3",
+  "/icon-512.png?v=3",
+  "/icon-512-maskable.png?v=3",
+  "/apple-touch-icon.png?v=3",
+  "/icon.svg?v=3",
 ];
 
 self.addEventListener("install", (event) => {

@@ -49,3 +49,26 @@ body {
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+
+/* Golden left-to-right glowing AI shimmer for Alin banner */
+@keyframes alin-shimmer {
+  0% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  60%,
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.animate-alin-shimmer {
+  animation: alin-shimmer 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-alin-shimmer {
+    animation: none;
+    opacity: 0;
+  }
+}

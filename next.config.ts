@@ -34,6 +34,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/:icon(icon-192\\.png|icon-512\\.png|icon-512-maskable\\.png|apple-touch-icon\\.png|icon\\.svg)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, must-revalidate",
+          },
+        ],
+      },
     ];
   },
 };

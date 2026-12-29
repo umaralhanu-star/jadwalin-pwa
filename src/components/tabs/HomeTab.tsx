@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowRight, Bell, ExternalLink, Plus, Search, Users } from "lucide-react";
+import { Bell, ExternalLink, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { JadwalinLogo, JadwalinStar } from "@/components/brand/JadwalinLogo";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -116,14 +116,40 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
             placeholder={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
             className="h-12 min-w-0 w-full bg-transparent text-sm placeholder:text-slate-500 dark:placeholder:text-white/80 outline-none" />
         </label>
-        <button onClick={onOpenAlin}
-          className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-white/[0.12] hover:bg-white/20 transition-colors duration-200 px-4 py-3 text-left cursor-pointer">
-          <JadwalinStar size={22} className="shrink-0" />
-          <span className="flex-1">
-            <span className="block font-bold text-[15px]">{tr(language, "Tanya Alin AI", "Ask Alin AI")}</span>
-            <span className="block text-[13px] text-white/90">{tr(language, "Catat tugas atau pindai KRS", "Add tasks or scan your schedule")}</span>
+        <button
+          type="button"
+          onClick={onOpenAlin}
+          className="relative overflow-hidden mt-3 flex w-full items-center gap-3 rounded-2xl border border-[#F5A623]/45 bg-gradient-to-r from-[#F5A623]/20 via-white/[0.12] to-[#F5A623]/15 hover:from-[#F5A623]/25 hover:to-[#F5A623]/20 active:scale-[0.99] transition-all duration-200 px-4 py-3 text-left cursor-pointer shadow-[0_0_24px_rgba(245,166,35,0.22)]"
+        >
+          {/* Intense warm golden left-to-right AI shimmer sweep */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-y-2 left-0 w-3/5 bg-gradient-to-r from-transparent via-[#F5A623]/60 to-transparent blur-md animate-alin-shimmer"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-transparent via-[#FDE68A]/70 to-transparent blur-[2px] animate-alin-shimmer"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/5 bg-gradient-to-r from-transparent via-[#FFFBEB]/55 to-transparent animate-alin-shimmer"
+          />
+
+          <JadwalinStar
+            size={22}
+            className="relative z-10 shrink-0 drop-shadow-[0_0_12px_rgba(245,166,35,0.95)]"
+          />
+          <span className="relative z-10 flex-1 min-w-0">
+            <span className="block font-bold text-[15px]">
+              {tr(language, "Tanya Alin AI", "Ask Alin AI")}
+            </span>
+            <span className="block text-[13px] text-white/95">
+              {tr(language, "Catat tugas atau pindai KRS", "Add tasks or scan your schedule")}
+            </span>
           </span>
-          <ArrowRight size={19} />
+          <span className="relative z-10 grid size-9 shrink-0 place-items-center rounded-full bg-[#F5A623]/25 ring-1 ring-[#FDE68A]/45 text-white">
+            <MessageCircle size={18} />
+          </span>
         </button>
       </header>
 
