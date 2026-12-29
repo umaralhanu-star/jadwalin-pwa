@@ -31,7 +31,7 @@ export function AppShell() {
 
   return (
     <div
-      className={`relative min-h-dvh w-full ${activeTab === "tugas" || activeTab === "jadwal" || activeTab === "profil" ? "bg-white" : activeTab === "home" ? "bg-[#FAFAFA]" : "bg-[#F8FAFC]"} dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 pb-[calc(6rem+env(safe-area-inset-bottom))]`}
+      className={`relative min-h-dvh w-full ${activeTab === "home" ? "bg-[#FAFAFA]" : "bg-white"} dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 pb-[calc(6rem+env(safe-area-inset-bottom))]`}
     >
       <PwaInstallBanner />
       {activeTab === "home" && (

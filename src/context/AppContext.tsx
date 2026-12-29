@@ -206,7 +206,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const isSplash = !hydrated || screen === "splash";
     const isWhiteTab =
       screen === "app" &&
-      (activeTab === "tugas" || activeTab === "jadwal" || activeTab === "profil");
+      (activeTab === "tugas" ||
+        activeTab === "jadwal" ||
+        activeTab === "kelas" ||
+        activeTab === "profil");
 
     const pageBg = isSplash
       ? "#0F766E"

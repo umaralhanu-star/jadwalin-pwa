@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronRight,
   Copy,
   FileText,
   KeyRound,
@@ -26,12 +27,22 @@ import {
   WEEKDAYS,
 } from "@/lib/dateUtils";
 import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
-import { ClassRoom, DayName, ScheduleItem, StudyGroup } from "@/types/jadwalin";
+import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 const DEMO_CODES = ["BISDIG-26A", "UIUX-26B", "STAT-26C"];
 
+const accent = "text-teal-brand dark:text-teal-400";
+const muted = "text-slate-600 dark:text-zinc-400";
+const iconBtn =
+  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors";
+const inputCls =
+  "h-11 w-full rounded-xl bg-slate-100 px-4 text-sm text-slate-900 placeholder:text-slate-500 outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:ring-teal-400";
+const menuRow =
+  "flex min-h-14 w-full items-center gap-3.5 text-left cursor-pointer py-2.5";
+
 export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const {
+    currentUser,
     academicData,
     classRegistry,
     timeFormat,
@@ -47,15 +58,36 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
     deleteStudyGroup,
   } = useApp();
 
+  const t = (id: string, en: string) => tr(language, id, en);
+
   const [subTab, setSubTab] = useState<"kelas" | "kelompok">("kelas");
   const [query, setQuery] = useState("");
 
-  // Modals
+  // Modals & live-resolved selections (never stale snapshots)
+  const [showActionMenu, setShowActionMenu] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showAddGroupModal, setShowAddGroupModal] = useState(false);
-  const [selectedClass, setSelectedClass] = useState<ClassRoom | null>(null);
-  const [selectedGroup, setSelectedGroup] = useState<StudyGroup | null>(null);
+  const [selectedClassCode, setSelectedClassCode] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [confirmLeaveClass, setConfirmLeaveClass] = useState(false);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
+
+  const selectedClass = useMemo(
+    () =>
+      selectedClassCode
+        ? academicData.classes.find((c) => c.code === selectedClassCode) || null
+        : null,
+    [academicData.classes, selectedClassCode]
+  );
+
+  const selectedGroup = useMemo(
+    () =>
+      selectedGroupId
+        ? academicData.groups.find((g) => g.id === selectedGroupId) || null
+        : null,
+    [academicData.groups, selectedGroupId]
+  );
 
   // Create class form
   const [newClassName, setNewClassName] = useState("");
@@ -67,6 +99,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const [joinMsg, setJoinMsg] = useState<{
     type: "ok" | "err";
     text: string;
+    joinedCode?: string;
   } | null>(null);
 
   // Admin dashboard inside selectedClass
@@ -79,6 +112,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
     () => setAdminMode("overview"),
     120
   );
+
   const [admAnnTitle, setAdmAnnTitle] = useState("");
   const [admAnnMsg, setAdmAnnMsg] = useState("");
   const [admAnnPriority, setAdmAnnPriority] = useState<"info" | "penting">(
@@ -106,6 +140,8 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const [grpCourse, setGrpCourse] = useState("");
   const [grpMembers, setGrpMembers] = useState("4");
 
+  const userInitial = (currentUser?.name || "J").charAt(0).toUpperCase();
+
   const filteredClasses = useMemo(() => {
     const q = query.trim().toLowerCase();
     return academicData.classes.filter(
@@ -126,32 +162,74 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
     );
   }, [academicData.groups, query]);
 
+  const openClassDetail = (code: string) => {
+    setSelectedClassCode(code);
+    setAdminMode("overview");
+    setConfirmLeaveClass(false);
+    setAdmSchErr(null);
+  };
+
+  const openJoinSheet = (prefillCode = "") => {
+    setJoinCode(prefillCode);
+    setJoinMsg(null);
+    setShowActionMenu(false);
+    setShowJoinModal(true);
+  };
+
+  const openCreateSheet = () => {
+    setCreateErr("");
+    setShowActionMenu(false);
+    setShowCreateModal(true);
+  };
+
+  const openAddGroupSheet = () => {
+    setShowActionMenu(false);
+    setShowAddGroupModal(true);
+  };
+
   const handleCreateClass = (e: React.FormEvent) => {
     e.preventDefault();
     setCreateErr("");
     const res = createClassRoom({ name: newClassName, code: newClassCode });
     if (!res.ok) {
-      setCreateErr(res.error || "Gagal membuat kelas.");
+      setCreateErr(res.error || t("Gagal membuat kelas.", "Failed to create class."));
       return;
     }
     setNewClassName("");
     setNewClassCode("");
     setShowCreateModal(false);
+    setSubTab("kelas");
+    if (res.code) {
+      // Immediately open the new class so Admin can copy & share its code
+      openClassDetail(res.code);
+    }
   };
 
   const handleJoinClass = (e: React.FormEvent) => {
     e.preventDefault();
     setJoinMsg(null);
+    const normalizedInput = joinCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, "");
     const res = joinClassByCode(joinCode);
     if (!res.ok) {
-      setJoinMsg({ type: "err", text: res.error || "Kode tidak ditemukan." });
+      setJoinMsg({
+        type: "err",
+        text: res.error || t("Kode tidak ditemukan.", "Class code not found."),
+      });
       return;
     }
     setJoinMsg({
       type: "ok",
-      text: `Berhasil gabung ${res.className}! ${res.syncedSchedules} jadwal & ${res.syncedTasks} tugas tersinkron.`,
+      joinedCode: normalizedInput,
+      text: t(
+        `Berhasil gabung ${res.className}! ${res.syncedSchedules} jadwal & ${res.syncedTasks} tugas tersinkron.`,
+        `Joined ${res.className}! ${res.syncedSchedules} schedule(s) & ${res.syncedTasks} task(s) synced.`
+      ),
     });
     setJoinCode("");
+    setSubTab("kelas");
   };
 
   const handleCopyCode = (code: string) => {
@@ -164,10 +242,10 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
 
   const handleAdminAddTask = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedClass || !admTaskTitle.trim() || !admTaskCourse.trim()) return;
+    if (!selectedClass || !admTaskTitle.trim()) return;
     addClassTaskAsAdmin(selectedClass.code, {
       title: admTaskTitle.trim(),
-      course: admTaskCourse.trim(),
+      course: admTaskCourse.trim() || selectedClass.name,
       description: admDescription.trim() || undefined,
       deadline: new Date(admTaskDeadline).toISOString(),
       elenaUrl: "https://elena.nurulfikri.ac.id",
@@ -184,8 +262,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
     if (!selectedClass || !admSchCourse.trim()) return;
     if (admSchEnd <= admSchStart) {
       setAdmSchErr(
-        tr(
-          language,
+        t(
           "Jam selesai harus lebih akhir dari jam mulai.",
           "End time must be later than start time."
         )
@@ -197,7 +274,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       course: admSchCourse.trim(),
       startTime: admSchStart,
       endTime: admSchEnd,
-      room: admSchRoom.trim() || "Ruang Kuliah",
+      room: admSchRoom.trim() || t("Ruang Kuliah", "Classroom"),
       type: admSchType,
     });
     setAdmSchCourse("");
@@ -228,12 +305,13 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
     setGrpName("");
     setGrpCourse("");
     setShowAddGroupModal(false);
+    setSubTab("kelompok");
   };
 
   const classTasks = useMemo(() => {
     if (!selectedClass) return [];
     return academicData.tasks.filter(
-      (t) => t.sourceClassCode === selectedClass.code
+      (item) => item.sourceClassCode === selectedClass.code
     );
   }, [academicData.tasks, selectedClass]);
 
@@ -249,319 +327,455 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
     return classRegistry[selectedClass.code]?.announcements || [];
   }, [classRegistry, selectedClass]);
 
+  const hasQuery = query.trim().length > 0;
+
   return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="w-9" />
-        <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-          {tr(language, "Kelas", "Classes")}
-        </h1>
-        <button
-          type="button"
-          onClick={() =>
-            subTab === "kelas"
-              ? setShowCreateModal(true)
-              : setShowAddGroupModal(true)
-          }
-          aria-label={subTab === "kelas" ? "Buat kelas" : "Tambah kelompok"}
-          className="h-9 w-9 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white flex items-center justify-center cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Sub-tab Switcher: Kelas Kuliah vs Kelompok Tugas */}
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08]">
-        <button
-          type="button"
-          onClick={() => setSubTab("kelas")}
-          className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            subTab === "kelas"
-              ? "bg-white dark:bg-zinc-800 text-[#0F766E] dark:text-[#14B8A6] shadow-xs"
-              : "text-slate-500 dark:text-zinc-400"
-          }`}
-        >
-          {tr(language, "Kelas Kuliah", "Classes")} ({academicData.classes.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab("kelompok")}
-          className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            subTab === "kelompok"
-              ? "bg-white dark:bg-zinc-800 text-[#0F766E] dark:text-[#14B8A6] shadow-xs"
-              : "text-slate-500 dark:text-zinc-400"
-          }`}
-        >
-          {tr(language, "Kelompok Tugas", "Study Groups")} ({academicData.groups.length})
-        </button>
-      </div>
-
-      {/* Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={
-            subTab === "kelas"
-              ? tr(language, "Cari nama kelas atau kode kelas", "Search class name or code")
-              : tr(language, "Cari kelompok atau mata kuliah", "Search study group or course")
-          }
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6]"
-        />
-      </div>
-
-      {/* ---------- SUB-TAB 1: KELAS KULIAH & ADMIN DASHBOARD ---------- */}
-      {subTab === "kelas" && (
-        <div className="space-y-4">
-          {/* Quick Action Row: Gabung Kode & Buat Kelas */}
-          <div className="grid grid-cols-2 gap-2.5">
+    <div>
+      {/* Editorial Left-Aligned Header matching Tugas, Jadwal & Profil */}
+      <header className="px-5 min-[375px]:px-6 pb-2 pt-[max(1.25rem,env(safe-area-inset-top))] text-slate-900 dark:text-zinc-50">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-[28px] font-bold leading-tight tracking-tight">
+              {t("Kelas", "Classes")}
+            </h1>
+            <p className={`mt-1 text-[13px] ${muted}`}>
+              {t(
+                `${academicData.classes.length} kelas · ${academicData.groups.length} kelompok`,
+                `${academicData.classes.length} classes · ${academicData.groups.length} groups`
+              )}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
             <button
               type="button"
-              onClick={() => {
-                setJoinMsg(null);
-                setShowJoinModal(true);
-              }}
-              className="py-3 px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              onClick={() => openJoinSheet()}
+              aria-label={t("Gabung Kode Kelas", "Join Class Code")}
+              title={t("Gabung Kode Kelas", "Join Class Code")}
+              className={`${iconBtn} text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800`}
             >
-              <KeyRound className="w-4 h-4" />{" "}
-              {tr(language, "Gabung Kode Kelas", "Join Class Code")}
+              <KeyRound size={19} />
             </button>
             <button
               type="button"
-              onClick={() => {
-                setCreateErr("");
-                setShowCreateModal(true);
-              }}
-              className="py-3 px-3.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-slate-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:border-[#0F766E]/40 cursor-pointer"
+              onClick={() => setShowActionMenu(true)}
+              aria-label={t("Tambah kelas atau kelompok", "Add class or group")}
+              className={`${iconBtn} bg-teal-50 text-teal-brand hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-400 dark:hover:bg-teal-400/20`}
             >
-              <Shield className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />{" "}
-              {tr(language, "Buat Kelas (Admin)", "Create Class (Admin)")}
+              <Plus size={23} />
             </button>
           </div>
-
-          {filteredClasses.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-6 text-center space-y-3">
-              <div className="mx-auto h-11 w-11 rounded-xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-[#0F766E] dark:text-[#14B8A6]">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                  Belum tergabung di kelas mana pun
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                  Masukkan Kode Kelas untuk langsung menyinkronkan jadwal &amp;
-                  tugas kelas, atau buat kelas baru sebagai Admin.
-                </p>
-              </div>
-              <div className="pt-1">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
-                  Kode Demo Pameran (ketuk untuk gabung)
-                </p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {DEMO_CODES.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => {
-                        setJoinCode(c);
-                        setJoinMsg(null);
-                        setShowJoinModal(true);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-[#0F766E]/10 text-xs font-mono font-bold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {filteredClasses.map((cls) => {
-                const taskCount = academicData.tasks.filter(
-                  (t) => t.sourceClassCode === cls.code
-                ).length;
-                const schCount = academicData.schedules.filter(
-                  (s) => s.sourceClassCode === cls.code
-                ).length;
-
-                return (
-                  <div
-                    key={cls.id}
-                    onClick={() => {
-                      setSelectedClass(cls);
-                      setAdminMode("overview");
-                    }}
-                    className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 p-4 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                            {cls.name}
-                          </p>
-                        </div>
-                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                          {cls.memberCount} {tr(language, "anggota", "members")} · {schCount} {tr(language, "jadwal", "schedules")} ·{" "}
-                          {taskCount} {tr(language, "tugas", "tasks")}
-                        </p>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-mono text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6] shrink-0">
-                        {cls.code}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[11px]">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-zinc-300">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            cls.role === "admin"
-                              ? "bg-[#14B8A6]"
-                              : "bg-zinc-400 dark:bg-zinc-500"
-                          }`}
-                        />
-                        {cls.role === "admin"
-                          ? tr(language, "Admin Kelas · Kelola", "Class Admin · Manage")
-                          : tr(language, "Anggota · Tersinkron", "Member · Synced")}
-                      </span>
-                      <span className="font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-                        {tr(language, "Buka →", "Open →")}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
-      )}
 
-      {/* ---------- SUB-TAB 2: KELOMPOK TUGAS ---------- */}
-      {subTab === "kelompok" && (
-        <div className="space-y-3">
-          {filteredGroups.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-6 text-center">
-              <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                Belum ada kelompok tugas
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                Buat kelompok tugas untuk memantau progres presentasi atau
-                proyek bareng teman.
-              </p>
-              <button
-                type="button"
-                onClick={() => setShowAddGroupModal(true)}
-                className="mt-4 px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
-              >
-                + Tambah Kelompok
-              </button>
-            </div>
-          ) : (
-            <>
-              {filteredGroups.map((grp) => (
-                <div
-                  key={grp.id}
-                  onClick={() => setSelectedGroup(grp)}
-                  className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 p-4 cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-[#0F766E] dark:text-[#14B8A6] shrink-0">
-                      <Users className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
-                        {grp.name}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                        {grp.course} · {grp.memberCount} anggota
-                      </p>
-                    </div>
+        {/* Search Bar matching TugasTab */}
+        <label className="mt-4 flex h-11 items-center gap-3 rounded-xl bg-slate-100 px-4 ring-teal-brand focus-within:ring-2 dark:bg-zinc-900 dark:ring-teal-400">
+          <Search size={18} className="shrink-0 text-slate-500 dark:text-zinc-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label={
+              subTab === "kelas"
+                ? t("Cari nama kelas atau kode kelas", "Search class name or code")
+                : t("Cari kelompok atau mata kuliah", "Search study group or course")
+            }
+            placeholder={
+              subTab === "kelas"
+                ? t("Cari nama kelas atau kode kelas", "Search class name or code")
+                : t("Cari kelompok atau mata kuliah", "Search study group or course")
+            }
+            className="h-full w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-slate-500 dark:placeholder:text-zinc-400"
+          />
+        </label>
+      </header>
+
+      <div className="px-5 min-[375px]:px-6">
+        {/* Underline Sub-tab Switcher matching Tugas & Jadwal */}
+        <div
+          role="tablist"
+          className="flex border-b border-slate-200 dark:border-zinc-800"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "kelas"}
+            onClick={() => setSubTab("kelas")}
+            className={`min-h-11 flex-1 cursor-pointer border-b-2 text-sm font-semibold transition-colors ${
+              subTab === "kelas"
+                ? `border-current ${accent}`
+                : `border-transparent ${muted}`
+            }`}
+          >
+            {t("Kelas Kuliah", "Classes")} ({academicData.classes.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "kelompok"}
+            onClick={() => setSubTab("kelompok")}
+            className={`min-h-11 flex-1 cursor-pointer border-b-2 text-sm font-semibold transition-colors ${
+              subTab === "kelompok"
+                ? `border-current ${accent}`
+                : `border-transparent ${muted}`
+            }`}
+          >
+            {t("Kelompok Tugas", "Study Groups")} ({academicData.groups.length})
+          </button>
+        </div>
+
+        {/* ---------- SUB-TAB 1: KELAS KULIAH ---------- */}
+        {subTab === "kelas" && (
+          <div className="pt-2">
+            {filteredClasses.length === 0 ? (
+              hasQuery ? (
+                <section className="py-10 text-center">
+                  <h2 className="text-base font-bold">
+                    {t("Tidak ada kelas yang cocok", "No matching classes")}
+                  </h2>
+                  <p className={`mt-1.5 text-sm ${muted}`}>
+                    {t(
+                      "Coba kata kunci nama kelas atau kode lain.",
+                      "Try another class name or code."
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className={`mt-4 text-sm font-semibold hover:underline cursor-pointer ${accent}`}
+                  >
+                    {t("Reset pencarian", "Clear search")}
+                  </button>
+                </section>
+              ) : (
+                <section className="py-9 text-center space-y-4">
+                  <div>
+                    <h2 className="text-lg font-bold">
+                      {t("Belum tergabung di kelas", "Not in any class yet")}
+                    </h2>
+                    <p className={`mt-1.5 text-sm ${muted}`}>
+                      {t(
+                        "Masukkan Kode Kelas untuk menyinkronkan jadwal & tugas otomatis, atau buat kelas baru sebagai Admin.",
+                        "Enter a Class Code to sync schedules & assignments automatically, or create a new class as Admin."
+                      )}
+                    </p>
                   </div>
-                  <div className="mt-3 flex items-center justify-between gap-3">
-                    <div className="flex -space-x-1.5">
-                      {grp.memberInitials.map((init, i) => (
-                        <span
-                          key={i}
-                          className={`h-6 w-6 rounded-full text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#18181B] ${
-                            i === 0
-                              ? "bg-[#F5A623] text-zinc-950"
-                              : i === 1
-                              ? "bg-[#14B8A6] text-zinc-950"
-                              : "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-200"
-                          }`}
+
+                  <div className="flex flex-col gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openJoinSheet()}
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
+                    >
+                      <KeyRound size={17} />
+                      {t("Gabung dengan Kode Kelas", "Join with Class Code")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openCreateSheet}
+                      className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold hover:underline cursor-pointer ${accent}`}
+                    >
+                      <Shield size={16} />
+                      {t("Buat Kelas Baru (Admin)", "Create New Class (Admin)")}
+                    </button>
+                  </div>
+
+                  <div className="pt-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
+                      {t("Kode demo (ketuk untuk gabung)", "Demo codes (tap to join)")}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {DEMO_CODES.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => openJoinSheet(c)}
+                          className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
                         >
-                          {init}
-                        </span>
+                          {c}
+                        </button>
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 flex-1 max-w-[160px]">
-                      <div className="h-1.5 flex-1 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#0F766E] dark:bg-[#14B8A6] transition-all"
-                          style={{ width: `${grp.progress}%` }}
-                        />
-                      </div>
-                      <span className="text-xs font-bold tabular-nums text-slate-700 dark:text-zinc-300">
-                        {grp.progress}%
-                      </span>
-                    </div>
                   </div>
-                </div>
-              ))}
+                </section>
+              )
+            ) : (
+              <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+                {filteredClasses.map((cls) => {
+                  const taskCount = academicData.tasks.filter(
+                    (item) => item.sourceClassCode === cls.code
+                  ).length;
+                  const schCount = academicData.schedules.filter(
+                    (s) => s.sourceClassCode === cls.code
+                  ).length;
+                  const annCount =
+                    classRegistry[cls.code]?.announcements?.length || 0;
 
-              <button
-                type="button"
-                onClick={() => setShowAddGroupModal(true)}
-                className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Tambahkan Kelompok
-              </button>
-            </>
-          )}
+                  return (
+                    <button
+                      key={cls.id}
+                      type="button"
+                      onClick={() => openClassDetail(cls.code)}
+                      className="group flex w-full items-center justify-between gap-3 py-4 text-left cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[15px] font-semibold text-slate-900 dark:text-zinc-50 group-hover:underline truncate">
+                            {cls.name}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-md bg-slate-100 dark:bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-bold ${accent}`}
+                          >
+                            {cls.code}
+                          </span>
+                        </div>
+                        <p className={`mt-1 text-[13px] ${muted}`}>
+                          {cls.memberCount} {t("anggota", "members")} · {schCount}{" "}
+                          {t("jadwal", "classes")} · {taskCount}{" "}
+                          {t("tugas", "tasks")}
+                          {annCount > 0
+                            ? ` · ${annCount} ${t("info", "notices")}`
+                            : ""}
+                        </p>
+                        <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400">
+                          <span
+                            className={`size-1.5 rounded-full ${
+                              cls.role === "admin"
+                                ? "bg-teal-brand dark:bg-teal-400"
+                                : "bg-slate-400 dark:bg-zinc-500"
+                            }`}
+                          />
+                          {cls.role === "admin"
+                            ? t("Admin Kelas", "Class Admin")
+                            : t("Anggota · Tersinkron", "Member · Synced")}
+                        </p>
+                      </div>
+                      <ChevronRight size={18} className={`shrink-0 ${muted}`} />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ---------- SUB-TAB 2: KELOMPOK TUGAS ---------- */}
+        {subTab === "kelompok" && (
+          <div className="pt-2">
+            {filteredGroups.length === 0 ? (
+              hasQuery ? (
+                <section className="py-10 text-center">
+                  <h2 className="text-base font-bold">
+                    {t("Tidak ada kelompok yang cocok", "No matching study groups")}
+                  </h2>
+                  <p className={`mt-1.5 text-sm ${muted}`}>
+                    {t(
+                      "Coba kata kunci nama kelompok atau mata kuliah lain.",
+                      "Try another group name or course."
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    className={`mt-4 text-sm font-semibold hover:underline cursor-pointer ${accent}`}
+                  >
+                    {t("Reset pencarian", "Clear search")}
+                  </button>
+                </section>
+              ) : (
+                <section className="py-9 text-center space-y-4">
+                  <div>
+                    <h2 className="text-lg font-bold">
+                      {t("Belum ada kelompok tugas", "No study groups yet")}
+                    </h2>
+                    <p className={`mt-1.5 text-sm ${muted}`}>
+                      {t(
+                        "Buat kelompok tugas untuk memantau progres presentasi atau proyek bareng teman.",
+                        "Create a study group to track presentation or project progress together."
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openAddGroupSheet}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
+                  >
+                    <Plus size={18} />
+                    {t("Buat Kelompok Tugas", "Create Study Group")}
+                  </button>
+                </section>
+              )
+            ) : (
+              <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+                {filteredGroups.map((grp) => {
+                  const extraMembers = Math.max(0, grp.memberCount - 1);
+                  return (
+                    <button
+                      key={grp.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedGroupId(grp.id);
+                        setConfirmDeleteGroup(false);
+                      }}
+                      className="group block w-full py-4 text-left cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15px] font-semibold text-slate-900 dark:text-zinc-50 group-hover:underline truncate">
+                            {grp.name}
+                          </p>
+                          <p className={`mt-0.5 text-[13px] truncate ${muted}`}>
+                            {grp.course} · {grp.memberCount}{" "}
+                            {t("anggota", "members")}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-sm font-bold tabular-nums ${accent}`}
+                        >
+                          {grp.progress}%
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-3">
+                        <div className="flex items-center -space-x-1.5 shrink-0">
+                          <span className="grid size-6 place-items-center rounded-full bg-amber-brand text-[10px] font-bold text-zinc-950 ring-2 ring-white dark:ring-[#09090B]">
+                            {userInitial}
+                          </span>
+                          {extraMembers > 0 && (
+                            <span className="grid h-6 min-w-6 px-1.5 place-items-center rounded-full bg-slate-100 dark:bg-zinc-800 text-[10px] font-bold text-slate-600 dark:text-zinc-300 ring-2 ring-white dark:ring-[#09090B] tabular-nums">
+                              +{extraMembers}
+                            </span>
+                          )}
+                        </div>
+                        <div className="h-1.5 flex-1 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-teal-brand dark:bg-teal-400 transition-all"
+                            style={{ width: `${grp.progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ---------- MODAL: MENU TAMBAH (+) ---------- */}
+      <BottomSheet
+        open={showActionMenu}
+        onClose={() => setShowActionMenu(false)}
+        title={t("Tambah di Kelas", "Add to Classes")}
+      >
+        <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+          <button
+            type="button"
+            onClick={() => openJoinSheet()}
+            className={menuRow}
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-teal-50 dark:bg-teal-400/10">
+              <KeyRound size={18} className={accent} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">
+                {t("Gabung dengan Kode Kelas", "Join with Class Code")}
+              </span>
+              <span className={`block text-xs ${muted}`}>
+                {t(
+                  "Sinkronkan jadwal, tugas & pengumuman kelas",
+                  "Sync class schedules, tasks & announcements"
+                )}
+              </span>
+            </span>
+            <ChevronRight size={17} className={muted} />
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateSheet}
+            className={menuRow}
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 dark:bg-zinc-800">
+              <Shield size={18} className={accent} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">
+                {t("Buat Kelas Baru (Admin)", "Create New Class (Admin)")}
+              </span>
+              <span className={`block text-xs ${muted}`}>
+                {t(
+                  "Kelola jadwal, tugas & info untuk satu kelas",
+                  "Manage schedules, tasks & notices for a class"
+                )}
+              </span>
+            </span>
+            <ChevronRight size={17} className={muted} />
+          </button>
+
+          <button
+            type="button"
+            onClick={openAddGroupSheet}
+            className={menuRow}
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 dark:bg-zinc-800">
+              <Users size={18} className={accent} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">
+                {t("Buat Kelompok Tugas", "Create Study Group")}
+              </span>
+              <span className={`block text-xs ${muted}`}>
+                {t(
+                  "Pantau progres kerja kelompok (0–100%)",
+                  "Track group assignment progress (0–100%)"
+                )}
+              </span>
+            </span>
+            <ChevronRight size={17} className={muted} />
+          </button>
         </div>
-      )}
+      </BottomSheet>
 
       {/* ---------- MODAL: DASHBOARD ADMIN / DETAIL KELAS ---------- */}
       <BottomSheet
         open={Boolean(selectedClass)}
         onClose={() => {
-          setSelectedClass(null);
+          setSelectedClassCode(null);
           setAdminMode("overview");
+          setConfirmLeaveClass(false);
         }}
-        title={selectedClass?.name || "Detail Kelas"}
+        title={selectedClass?.name || t("Detail Kelas", "Class Detail")}
         badge={
           selectedClass?.role === "admin"
-            ? `Dashboard Admin · ${selectedClass.code}`
-            : `Anggota · ${selectedClass?.code}`
+            ? `${t("Admin Kelas", "Class Admin")} · ${selectedClass.code}`
+            : `${t("Anggota", "Member")} · ${selectedClass?.code}`
         }
       >
         {selectedClass && (
           <div className="space-y-4">
             {/* Code Copy Box */}
-            <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-white/[0.08] p-3 flex items-center justify-between">
+            <div className="rounded-xl bg-slate-100 dark:bg-zinc-900 p-3.5 flex items-center justify-between gap-2">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                  Kode Kelas
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  {t("Kode Kelas", "Class Code")}
                 </p>
-                <p className="text-base font-mono font-extrabold text-[#0F766E] dark:text-[#14B8A6]">
+                <p className={`text-base font-mono font-extrabold ${accent}`}>
                   {selectedClass.code}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => handleCopyCode(selectedClass.code)}
-                className="px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/[0.08] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-full bg-white dark:bg-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
               >
                 {copiedCode ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-[#14B8A6]" /> Tersalin
+                    <Check size={14} className={accent} />{" "}
+                    {t("Tersalin", "Copied")}
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5" /> Salin
+                    <Copy size={14} /> {t("Salin Kode", "Copy Code")}
                   </>
                 )}
               </button>
@@ -569,7 +783,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
 
             {/* Admin Quick Actions */}
             {selectedClass.role === "admin" && (
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -577,26 +791,30 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                       m === "add_announcement" ? "overview" : "add_announcement"
                     )
                   }
-                  className={`py-2.5 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 border cursor-pointer ${
+                  className={`h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     adminMode === "add_announcement"
-                      ? "bg-[#0F766E] text-white border-[#0F766E]"
-                      : "bg-white dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08]"
+                      ? "bg-teal-brand text-white"
+                      : "bg-slate-100 text-slate-800 dark:bg-zinc-900 dark:text-zinc-200"
                   }`}
                 >
-                  <Megaphone className="w-3.5 h-3.5" /> + Info
+                  <Megaphone size={14} /> {t("+ Info", "+ Notice")}
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    setAdminMode((m) => (m === "add_task" ? "overview" : "add_task"))
+                    setAdminMode((m) => {
+                      if (m === "add_task") return "overview";
+                      if (!admTaskCourse) setAdmTaskCourse(selectedClass.name);
+                      return "add_task";
+                    })
                   }
-                  className={`py-2.5 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 border cursor-pointer ${
+                  className={`h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     adminMode === "add_task"
-                      ? "bg-[#0F766E] text-white border-[#0F766E]"
-                      : "bg-white dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08]"
+                      ? "bg-teal-brand text-white"
+                      : "bg-slate-100 text-slate-800 dark:bg-zinc-900 dark:text-zinc-200"
                   }`}
                 >
-                  <FileText className="w-3.5 h-3.5" /> + Tugas
+                  <FileText size={14} /> {t("+ Tugas", "+ Task")}
                 </button>
                 <button
                   type="button"
@@ -605,13 +823,13 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                       m === "add_schedule" ? "overview" : "add_schedule"
                     )
                   }
-                  className={`py-2.5 px-2 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1 border cursor-pointer ${
+                  className={`h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     adminMode === "add_schedule"
-                      ? "bg-[#0F766E] text-white border-[#0F766E]"
-                      : "bg-white dark:bg-zinc-900 border-slate-200 dark:border-white/[0.08]"
+                      ? "bg-teal-brand text-white"
+                      : "bg-slate-100 text-slate-800 dark:bg-zinc-900 dark:text-zinc-200"
                   }`}
                 >
-                  <Calendar className="w-3.5 h-3.5" /> + Jadwal
+                  <Calendar size={14} /> {t("+ Jadwal", "+ Class")}
                 </button>
               </div>
             )}
@@ -620,56 +838,65 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
             {adminMode === "add_announcement" && (
               <form
                 onSubmit={handleAdminAddAnnouncement}
-                className="rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-white/[0.08] p-3.5 space-y-2.5"
+                className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
               >
-                <p className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                  Kirim Pengumuman ke Seluruh Anggota Kelas
+                <p className={`text-xs font-bold ${accent}`}>
+                  {t(
+                    "Kirim Pengumuman ke Anggota Kelas",
+                    "Post Announcement to Class Members"
+                  )}
                 </p>
                 <input
                   type="text"
                   required
                   value={admAnnTitle}
                   onChange={(e) => setAdmAnnTitle(e.target.value)}
-                  placeholder="Judul pengumuman (mis. Pindah Ruang Kuliah)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  placeholder={t(
+                    "Judul pengumuman (mis. Pindah Ruang Kuliah)",
+                    "Announcement title (e.g. Room Change)"
+                  )}
+                  className={inputCls}
                 />
                 <textarea
                   rows={3}
                   required
                   value={admAnnMsg}
                   onChange={(e) => setAdmAnnMsg(e.target.value)}
-                  placeholder="Tulis detail pengumuman untuk anggota kelas..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  placeholder={t(
+                    "Tulis detail pengumuman untuk anggota kelas...",
+                    "Write announcement details for class members..."
+                  )}
+                  className="w-full rounded-xl bg-slate-100 p-3 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
                 />
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex rounded-xl bg-slate-100 p-1 dark:bg-zinc-900">
                   <button
                     type="button"
                     onClick={() => setAdmAnnPriority("penting")}
-                    className={`flex-1 py-1.5 rounded-lg font-bold border cursor-pointer ${
+                    className={`min-h-9 flex-1 rounded-lg text-xs font-semibold cursor-pointer ${
                       admAnnPriority === "penting"
-                        ? "bg-red-500/15 border-red-500/40 text-red-600 dark:text-red-400"
-                        : "bg-white dark:bg-[#18181B] border-slate-200 dark:border-white/[0.08] text-slate-500"
+                        ? "bg-red-600 text-white"
+                        : "text-slate-600 dark:text-zinc-300"
                     }`}
                   >
-                    Penting
+                    {t("Penting", "Important")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setAdmAnnPriority("info")}
-                    className={`flex-1 py-1.5 rounded-lg font-bold border cursor-pointer ${
+                    className={`min-h-9 flex-1 rounded-lg text-xs font-semibold cursor-pointer ${
                       admAnnPriority === "info"
-                        ? "bg-[#0F766E]/15 border-[#0F766E]/40 text-[#0F766E] dark:text-[#14B8A6]"
-                        : "bg-white dark:bg-[#18181B] border-slate-200 dark:border-white/[0.08] text-slate-500"
+                        ? "bg-teal-brand text-white"
+                        : "text-slate-600 dark:text-zinc-300"
                     }`}
                   >
-                    Info Biasa
+                    {t("Info Biasa", "General Info")}
                   </button>
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-[#0F766E] text-white text-xs font-bold cursor-pointer"
+                  className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
                 >
-                  Kirim Pengumuman Sekarang
+                  {t("Kirim Pengumuman", "Send Announcement")}
                 </button>
               </form>
             )}
@@ -678,46 +905,56 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
             {adminMode === "add_task" && (
               <form
                 onSubmit={handleAdminAddTask}
-                className="rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-white/[0.08] p-3.5 space-y-2.5"
+                className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
               >
-                <p className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                  Publikasikan Tugas ke Semua Anggota
+                <p className={`text-xs font-bold ${accent}`}>
+                  {t(
+                    "Publikasikan Tugas ke Semua Anggota",
+                    "Publish Task to All Members"
+                  )}
                 </p>
                 <input
                   type="text"
                   required
                   value={admTaskTitle}
                   onChange={(e) => setAdmTaskTitle(e.target.value)}
-                  placeholder="Judul tugas (mis. Studi Kasus Bab 4)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  placeholder={t(
+                    "Judul tugas (mis. Studi Kasus Bab 4)",
+                    "Task title (e.g. Chapter 4 Case Study)"
+                  )}
+                  className={inputCls}
                 />
                 <input
                   type="text"
                   required
                   value={admTaskCourse}
                   onChange={(e) => setAdmTaskCourse(e.target.value)}
-                  placeholder="Mata kuliah"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  placeholder={t("Mata kuliah", "Course")}
+                  className={inputCls}
                 />
                 <input
                   type="datetime-local"
                   required
                   value={admTaskDeadline}
                   onChange={(e) => setAdmTaskDeadline(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  className={inputCls}
                 />
                 <textarea
-                  rows={4} value={admDescription}
-                  onChange={event => setAdmDescription(event.target.value)}
-                  aria-label={tr(language, "Deskripsi tugas", "Task description")}
-                  placeholder={tr(language, "Instruksi untuk seluruh anggota kelas", "Instructions for all class members")}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-[#18181B]"
+                  rows={3}
+                  value={admDescription}
+                  onChange={(event) => setAdmDescription(event.target.value)}
+                  aria-label={t("Deskripsi tugas", "Task description")}
+                  placeholder={t(
+                    "Instruksi untuk seluruh anggota kelas (opsional)",
+                    "Instructions for all class members (optional)"
+                  )}
+                  className="w-full rounded-xl bg-slate-100 p-3 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-[#0F766E] text-white text-xs font-bold cursor-pointer"
+                  className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
                 >
-                  Simpan &amp; Sinkronkan Tugas
+                  {t("Simpan & Sinkronkan Tugas", "Save & Sync Task")}
                 </button>
               </form>
             )}
@@ -726,24 +963,27 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
             {adminMode === "add_schedule" && (
               <form
                 onSubmit={handleAdminAddSchedule}
-                className="rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/70 dark:border-white/[0.08] p-3.5 space-y-2.5"
+                className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
               >
-                <p className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                  Publikasikan Jadwal ke Semua Anggota
+                <p className={`text-xs font-bold ${accent}`}>
+                  {t(
+                    "Publikasikan Jadwal ke Semua Anggota",
+                    "Publish Schedule to All Members"
+                  )}
                 </p>
                 <input
                   type="text"
                   required
                   value={admSchCourse}
                   onChange={(e) => setAdmSchCourse(e.target.value)}
-                  placeholder="Nama mata kuliah"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  placeholder={t("Nama mata kuliah", "Course name")}
+                  className={inputCls}
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={admSchDay}
                     onChange={(e) => setAdmSchDay(e.target.value as DayName)}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                    className={inputCls}
                   >
                     {WEEKDAYS.map((d) => (
                       <option key={d} value={d}>
@@ -756,11 +996,17 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                     onChange={(e) =>
                       setAdmSchType(e.target.value as ScheduleItem["type"])
                     }
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                    className={inputCls}
                   >
-                    <option value="Kuliah">{getScheduleTypeLabel("Kuliah", language)}</option>
-                    <option value="Praktikum">{getScheduleTypeLabel("Praktikum", language)}</option>
-                    <option value="Kegiatan">{getScheduleTypeLabel("Kegiatan", language)}</option>
+                    <option value="Kuliah">
+                      {getScheduleTypeLabel("Kuliah", language)}
+                    </option>
+                    <option value="Praktikum">
+                      {getScheduleTypeLabel("Praktikum", language)}
+                    </option>
+                    <option value="Kegiatan">
+                      {getScheduleTypeLabel("Kegiatan", language)}
+                    </option>
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -771,7 +1017,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                       setAdmSchStart(e.target.value);
                       setAdmSchErr(null);
                     }}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                    className={inputCls}
                   />
                   <input
                     type="time"
@@ -780,11 +1026,11 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                       setAdmSchEnd(e.target.value);
                       setAdmSchErr(null);
                     }}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                    className={inputCls}
                   />
                 </div>
                 {admSchErr && (
-                  <p className="text-[11px] font-semibold text-red-500">
+                  <p className="text-xs font-semibold text-red-600 dark:text-red-400">
                     {admSchErr}
                   </p>
                 )}
@@ -792,113 +1038,178 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                   type="text"
                   value={admSchRoom}
                   onChange={(e) => setAdmSchRoom(e.target.value)}
-                  placeholder="Ruangan (mis. Ruang B-101)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
+                  placeholder={t("Ruangan (mis. Ruang B-101)", "Room (e.g. Room B-101)")}
+                  className={inputCls}
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-[#0F766E] text-white text-xs font-bold cursor-pointer"
+                  className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
                 >
-                  Simpan &amp; Sinkronkan Jadwal
+                  {t("Simpan & Sinkronkan Jadwal", "Save & Sync Schedule")}
                 </button>
               </form>
             )}
 
             {/* Synced Summary */}
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
-                Pengumuman Kelas ({classAnnouncements.length})
-              </p>
-              {classAnnouncements.length === 0 ? (
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
-                  Belum ada pengumuman dari Admin kelas.
+            <div className="space-y-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2">
+                  {t("Pengumuman Kelas", "Announcements")} ({classAnnouncements.length})
                 </p>
-              ) : (
-                classAnnouncements.map((ann) => (
-                  <div
-                    key={ann.id}
-                    className="rounded-lg bg-slate-50 dark:bg-zinc-900 px-3 py-2.5 border border-slate-200/60 dark:border-white/[0.06] text-xs space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900 dark:text-zinc-100">
-                        {ann.title}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase shrink-0 ${
-                          ann.priority === "penting"
-                            ? "bg-red-500/15 text-red-600 dark:text-red-400"
-                            : "bg-[#0F766E]/10 text-[#0F766E] dark:text-[#14B8A6]"
-                        }`}
+                {classAnnouncements.length === 0 ? (
+                  <p className={`text-xs ${muted}`}>
+                    {t(
+                      "Belum ada pengumuman dari Admin kelas.",
+                      "No announcements from the class admin yet."
+                    )}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {classAnnouncements.map((ann) => (
+                      <div
+                        key={ann.id}
+                        className="rounded-xl bg-slate-100 dark:bg-zinc-900 px-3.5 py-2.5 text-xs space-y-1"
                       >
-                        {ann.priority}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
-                      {ann.message}
-                    </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-zinc-100">
+                            {ann.title}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                              ann.priority === "penting"
+                                ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                                : "bg-teal-brand/10 text-teal-brand dark:text-teal-400"
+                            }`}
+                          >
+                            {ann.priority === "penting"
+                              ? t("Penting", "Important")
+                              : t("Info", "Info")}
+                          </span>
+                        </div>
+                        <p className={`text-xs leading-relaxed ${muted}`}>
+                          {ann.message}
+                        </p>
+                      </div>
+                    ))}
                   </div>
-                ))
-              )}
+                )}
+              </div>
 
-              <p className="text-xs font-bold text-slate-900 dark:text-zinc-100 pt-2">
-                Tugas Tersinkron ({classTasks.length})
-              </p>
-              {classTasks.length === 0 ? (
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
-                  Belum ada tugas di kelas ini.
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
+                  {t("Tugas Tersinkron", "Synced Tasks")} ({classTasks.length})
                 </p>
-              ) : (
-                classTasks.map((t) => (
-                  <button type="button" onClick={() => onOpenTask(t.id)}
-                    key={t.id}
-                    className="w-full cursor-pointer text-left rounded-lg bg-slate-50 dark:bg-zinc-900 px-3 py-2 border border-slate-200/60 dark:border-white/[0.06] text-xs flex items-center justify-between gap-2"
-                  >
-                    <span className="font-semibold truncate">{t.title}</span>
-                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
-                      {formatDeadlineRelative(t.deadline, timeFormat, language).label}
-                    </span>
-                  </button>
-                ))
-              )}
-
-              <p className="text-xs font-bold text-slate-900 dark:text-zinc-100 pt-2">
-                Jadwal Tersinkron ({classSchedules.length})
-              </p>
-              {classSchedules.length === 0 ? (
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
-                  Belum ada jadwal di kelas ini.
-                </p>
-              ) : (
-                classSchedules.map((s) => (
-                  <div
-                    key={s.id}
-                    className="rounded-lg bg-slate-50 dark:bg-zinc-900 px-3 py-2 border border-slate-200/60 dark:border-white/[0.06] text-xs flex items-center justify-between gap-2"
-                  >
-                    <span className="font-semibold truncate">{s.course}</span>
-                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
-                      {getDayLabel(s.day, language)}, {formatClockTime(s.startTime, timeFormat)}
-                    </span>
+                {classTasks.length === 0 ? (
+                  <p className={`text-xs ${muted}`}>
+                    {t("Belum ada tugas di kelas ini.", "No tasks in this class yet.")}
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+                    {classTasks.map((task) => (
+                      <button
+                        type="button"
+                        key={task.id}
+                        onClick={() => {
+                          setSelectedClassCode(null);
+                          setAdminMode("overview");
+                          onOpenTask(task.id);
+                        }}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left text-xs cursor-pointer group"
+                      >
+                        <span className="font-semibold text-sm group-hover:underline truncate">
+                          {task.title}
+                        </span>
+                        <span className={`shrink-0 text-xs font-medium ${muted}`}>
+                          {
+                            formatDeadlineRelative(
+                              task.deadline,
+                              timeFormat,
+                              language
+                            ).label
+                          }
+                        </span>
+                      </button>
+                    ))}
                   </div>
-                ))
-              )}
+                )}
+              </div>
+
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
+                  {t("Jadwal Tersinkron", "Synced Schedules")} ({classSchedules.length})
+                </p>
+                {classSchedules.length === 0 ? (
+                  <p className={`text-xs ${muted}`}>
+                    {t("Belum ada jadwal di kelas ini.", "No schedules in this class yet.")}
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+                    {classSchedules.map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex min-h-11 items-center justify-between gap-2 py-2 text-xs"
+                      >
+                        <span className="font-semibold text-sm truncate">
+                          {s.course}
+                        </span>
+                        <span className={`shrink-0 text-xs tabular-nums ${muted}`}>
+                          {getDayLabel(s.day, language)},{" "}
+                          {formatClockTime(s.startTime, timeFormat)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <p className="text-[11px] text-slate-400 dark:text-zinc-500">
-              Status pengerjaan tugas (Belum mulai / Dikerjakan / Selesai) tetap
-              personal di akun masing-masing anggota.
+            <p className={`text-xs leading-relaxed ${muted}`}>
+              {t(
+                "Status pengerjaan tugas tetap personal di akun masing-masing anggota.",
+                "Task completion status remains private to each member's account."
+              )}
             </p>
 
-            <button
-              type="button"
-              onClick={() => {
-                leaveClassRoom(selectedClass.code);
-                setSelectedClass(null);
-              }}
-              className="w-full py-2.5 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />{" "}
-              {tr(language, "Keluar dari Kelas", "Leave Class")}
-            </button>
+            {/* 2-Step Confirmation before Leaving Class */}
+            {confirmLeaveClass ? (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2.5">
+                <p className="text-xs font-semibold leading-relaxed text-red-700 dark:text-red-300">
+                  {t(
+                    `Yakin ingin keluar dari ${selectedClass.name}? Jadwal dan tugas yang tersinkron dari kelas ini juga akan dihapus dari akunmu.`,
+                    `Leave ${selectedClass.name}? Schedules and tasks synced from this class will also be removed from your account.`
+                  )}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLeaveClass(false)}
+                    className="h-10 flex-1 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      leaveClassRoom(selectedClass.code);
+                      setSelectedClassCode(null);
+                      setConfirmLeaveClass(false);
+                    }}
+                    className="h-10 flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Ya, Keluar", "Yes, Leave")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveClass(true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-500/10 text-sm font-semibold text-red-600 hover:bg-red-500/15 dark:text-red-400 cursor-pointer"
+              >
+                <LogOut size={16} />
+                {t("Keluar dari Kelas", "Leave Class")}
+              </button>
+            )}
           </div>
         )}
       </BottomSheet>
@@ -907,48 +1218,49 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       <BottomSheet
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        title={tr(language, "Buat Kelas Baru", "Create New Class")}
-        badge={tr(language, "Kamu Menjadi Admin Kelas", "You Become Class Admin")}
+        title={t("Buat Kelas Baru", "Create New Class")}
+        badge={t("Kamu Menjadi Admin Kelas", "You Become Class Admin")}
       >
-        <form onSubmit={handleCreateClass} className="space-y-3">
+        <form onSubmit={handleCreateClass} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-bold mb-1">
-              {tr(language, "Nama Kelas", "Class Name")}
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Nama Kelas", "Class Name")}
             </label>
             <input
               type="text"
               required
               value={newClassName}
               onChange={(e) => setNewClassName(e.target.value)}
-              placeholder={tr(
-                language,
+              placeholder={t(
                 "Mis. Sistem Informasi 2026 A",
                 "e.g. Information Systems 2026 A"
               )}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">
-              {tr(language, "Kode Unik Kelas", "Unique Class Code")}
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Kode Unik Kelas", "Unique Class Code")}
             </label>
             <input
               type="text"
               required
               value={newClassCode}
               onChange={(e) => setNewClassCode(e.target.value.toUpperCase())}
-              placeholder="Mis. SI-26A"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm font-mono uppercase"
+              placeholder={t("Mis. SI-26A", "e.g. SI-26A")}
+              className={`${inputCls} font-mono uppercase`}
             />
           </div>
           {createErr && (
-            <p className="text-xs font-semibold text-red-500">{createErr}</p>
+            <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+              {createErr}
+            </p>
           )}
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+            className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
           >
-            {tr(language, "Buat Kelas & Jadi Admin", "Create Class as Admin")}
+            {t("Buat Kelas & Jadi Admin", "Create Class as Admin")}
           </button>
         </form>
       </BottomSheet>
@@ -957,34 +1269,37 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       <BottomSheet
         open={showJoinModal}
         onClose={() => setShowJoinModal(false)}
-        title={tr(language, "Gabung Kelas via Kode", "Join Class by Code")}
-        badge={tr(language, "Sinkron Jadwal & Tugas Otomatis", "Auto-Sync Schedules & Tasks")}
+        title={t("Gabung Kelas via Kode", "Join Class by Code")}
+        badge={t(
+          "Sinkron Jadwal & Tugas Otomatis",
+          "Auto-Sync Schedules & Tasks"
+        )}
       >
         <form onSubmit={handleJoinClass} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-bold mb-1">
-              {tr(language, "Masukkan Kode Kelas", "Enter Class Code")}
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Masukkan Kode Kelas", "Enter Class Code")}
             </label>
             <input
               type="text"
               required
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              placeholder={tr(language, "Contoh: BISDIG-26A", "Example: BISDIG-26A")}
-              className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm font-mono uppercase tracking-wider"
+              placeholder={t("Contoh: BISDIG-26A", "Example: BISDIG-26A")}
+              className={`${inputCls} font-mono uppercase tracking-wider`}
             />
           </div>
 
           <div className="flex flex-wrap gap-1.5 items-center">
-            <span className="text-[11px] text-slate-400 dark:text-zinc-500">
-              {tr(language, "Coba kode demo:", "Try demo code:")}
+            <span className={`text-xs ${muted}`}>
+              {t("Coba kode demo:", "Try demo code:")}
             </span>
             {DEMO_CODES.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setJoinCode(c)}
-                className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-[11px] font-mono font-bold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
+                className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
               >
                 {c}
               </button>
@@ -993,24 +1308,39 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
 
           {joinMsg && (
             <div
-              className={`rounded-xl p-3 text-xs font-semibold flex items-center gap-2 ${
+              className={`rounded-xl p-3 text-xs font-semibold space-y-2.5 ${
                 joinMsg.type === "ok"
-                  ? "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
+                  ? "bg-teal-50 dark:bg-teal-400/10 text-teal-brand dark:text-teal-400"
                   : "bg-red-500/10 text-red-600 dark:text-red-400"
               }`}
             >
-              {joinMsg.type === "ok" && (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <div className="flex items-center gap-2">
+                {joinMsg.type === "ok" && (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>{joinMsg.text}</span>
+              </div>
+              {joinMsg.type === "ok" && joinMsg.joinedCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const code = joinMsg.joinedCode!;
+                    setShowJoinModal(false);
+                    openClassDetail(code);
+                  }}
+                  className="h-9 w-full rounded-lg bg-teal-brand text-white text-xs font-semibold cursor-pointer"
+                >
+                  {t("Buka Kelas Sekarang →", "Open Class Now →")}
+                </button>
               )}
-              <span>{joinMsg.text}</span>
             </div>
           )}
 
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+            className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
           >
-            {tr(language, "Gabung Kelas", "Join Class")}
+            {t("Gabung Kelas", "Join Class")}
           </button>
         </form>
       </BottomSheet>
@@ -1019,46 +1349,44 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       <BottomSheet
         open={showAddGroupModal}
         onClose={() => setShowAddGroupModal(false)}
-        title={tr(language, "Tambah Kelompok Tugas", "Add Study Group")}
+        title={t("Tambah Kelompok Tugas", "Add Study Group")}
       >
-        <form onSubmit={handleAddGroup} className="space-y-3">
+        <form onSubmit={handleAddGroup} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-bold mb-1">
-              {tr(language, "Nama Kelompok", "Group Name")}
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Nama Kelompok", "Group Name")}
             </label>
             <input
               type="text"
               required
               value={grpName}
               onChange={(e) => setGrpName(e.target.value)}
-              placeholder={tr(
-                language,
+              placeholder={t(
                 "Mis. Kelompok 3 · Presentasi Riset",
                 "e.g. Group 3 · Research Presentation"
               )}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">
-              {tr(language, "Mata Kuliah", "Course")}
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Mata Kuliah", "Course")}
             </label>
             <input
               type="text"
               required
               value={grpCourse}
               onChange={(e) => setGrpCourse(e.target.value)}
-              placeholder={tr(
-                language,
+              placeholder={t(
                 "Mis. Metodologi Penelitian",
                 "e.g. Research Methodology"
               )}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-xs font-bold mb-1">
-              {tr(language, "Jumlah Anggota", "Member Count")}
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Jumlah Anggota", "Member Count")}
             </label>
             <input
               type="number"
@@ -1066,14 +1394,14 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
               max={15}
               value={grpMembers}
               onChange={(e) => setGrpMembers(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+              className={inputCls}
             />
           </div>
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
+            className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
           >
-            {tr(language, "Simpan Kelompok", "Save Group")}
+            {t("Simpan Kelompok", "Save Group")}
           </button>
         </form>
       </BottomSheet>
@@ -1081,16 +1409,19 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       {/* ---------- MODAL: DETAIL & PROGRES KELOMPOK ---------- */}
       <BottomSheet
         open={Boolean(selectedGroup)}
-        onClose={() => setSelectedGroup(null)}
-        title={selectedGroup?.name || tr(language, "Progres Kelompok", "Group Progress")}
+        onClose={() => {
+          setSelectedGroupId(null);
+          setConfirmDeleteGroup(false);
+        }}
+        title={selectedGroup?.name || t("Progres Kelompok", "Group Progress")}
         badge={selectedGroup?.course}
       >
         {selectedGroup && (
           <div className="space-y-4">
             <div>
-              <div className="flex items-center justify-between text-xs font-bold mb-2">
-                <span>{tr(language, "Progres Pengerjaan", "Work Progress")}</span>
-                <span className="text-[#0F766E] dark:text-[#14B8A6]">
+              <div className="flex items-center justify-between text-xs font-semibold mb-2">
+                <span>{t("Progres Pengerjaan", "Work Progress")}</span>
+                <span className={`font-bold tabular-nums ${accent}`}>
                   {selectedGroup.progress}%
                 </span>
               </div>
@@ -1101,24 +1432,54 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                 step={5}
                 value={selectedGroup.progress}
                 onChange={(e) => {
-                  const val = Number(e.target.value);
-                  updateStudyGroupProgress(selectedGroup.id, val);
-                  setSelectedGroup({ ...selectedGroup, progress: val });
+                  updateStudyGroupProgress(
+                    selectedGroup.id,
+                    Number(e.target.value)
+                  );
                 }}
                 className="w-full accent-[#0F766E]"
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                deleteStudyGroup(selectedGroup.id);
-                setSelectedGroup(null);
-              }}
-              className="w-full py-2.5 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Hapus Kelompok
-            </button>
+            {confirmDeleteGroup ? (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2.5">
+                <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                  {t(
+                    `Yakin ingin menghapus kelompok "${selectedGroup.name}"?`,
+                    `Are you sure you want to delete "${selectedGroup.name}"?`
+                  )}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteGroup(false)}
+                    className="h-10 flex-1 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deleteStudyGroup(selectedGroup.id);
+                      setSelectedGroupId(null);
+                      setConfirmDeleteGroup(false);
+                    }}
+                    className="h-10 flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Ya, Hapus", "Yes, Delete")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteGroup(true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-500/10 text-sm font-semibold text-red-600 hover:bg-red-500/15 dark:text-red-400 cursor-pointer"
+              >
+                <Trash2 size={16} />
+                {t("Hapus Kelompok", "Delete Group")}
+              </button>
+            )}
           </div>
         )}
       </BottomSheet>
