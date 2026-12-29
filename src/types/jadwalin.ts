@@ -42,6 +42,17 @@ export interface TaskItem {
   description?: string;
   notes?: string; // Private to this account.
   sourceClassCode?: string;
+  sharedSyncId?: string;
+  createdAt?: string;
+}
+
+export interface FeedbackEntry {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  message: string;
+  createdAt: string;
 }
 
 export type ExamType = "UTS" | "UAS" | "Susulan";
@@ -76,6 +87,7 @@ export interface ScheduleItem {
   lecturer?: string;
   type: "Kuliah" | "Praktikum" | "Kegiatan";
   sourceClassCode?: string;
+  sharedSyncId?: string;
 }
 
 export interface ClassRoom {
@@ -98,13 +110,24 @@ export interface ClassAnnouncement {
   createdAt: string;
 }
 
+export interface StudyGroupSubtask {
+  id: string;
+  title: string;
+  assignee?: string;
+  done: boolean;
+}
+
 export interface StudyGroup {
   id: string;
+  code?: string;
   name: string;
   course: string;
   memberCount: number;
   memberInitials: string[];
   progress: number; // 0 - 100
+  workspaceUrl?: string;
+  notes?: string;
+  subtasks?: StudyGroupSubtask[];
 }
 
 export interface UserAcademicData {

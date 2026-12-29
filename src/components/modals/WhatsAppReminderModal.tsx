@@ -47,7 +47,9 @@ export function WhatsAppReminderModal({
     }
   }, [open, currentUser]);
 
-  const activeTasks = academicData.tasks.filter((t) => t.status !== "selesai");
+  const activeTasks = academicData.tasks
+    .filter((t) => t.status !== "selesai")
+    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
   const nextTask = activeTasks[0];
   const leadShort = getWaLeadTimeShort(leadTime, language);
   const leadDesc = getWaLeadTimeDesc(leadTime, language);

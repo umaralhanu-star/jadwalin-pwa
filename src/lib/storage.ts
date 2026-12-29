@@ -1,4 +1,5 @@
 import { demoExams, sttnfEvents } from "./schedule";
+import { getDefaultGroupRegistry } from "./classCatalog";
 import { UserAcademicData, UserAccount } from "@/types/jadwalin";
 
 export const STORAGE_KEYS = {
@@ -9,7 +10,9 @@ export const STORAGE_KEYS = {
   THEME: "jadwalin_theme",
   TIME_FORMAT: "jadwalin_time_format",
   LANGUAGE: "jadwalin_language",
+  FEEDBACKS: "jadwalin_feedbacks",
   NOTIFS_READ_PREFIX: "jadwalin_notifs_read_",
+  ALIN_CHAT_PREFIX: "jadwalin_alin_chat_",
   USER_DATA_PREFIX: "jadwalin_data_",
 } as const;
 
@@ -35,8 +38,8 @@ export const DEMO_USER_ACCOUNT: UserAccount = {
   id: DEMO_USER_ID,
   name: "Zidan",
   email: "zidan29940038@student.nurulfikri.ac.id",
-  major: "Ilmu Komunikasi",
-  semester: 3,
+  major: "Bisnis Digital",
+  semester: 1,
   passwordHash: hashPasswordLocal("demo123"),
   authProvider: "email",
   waNumber: "081234567890",
@@ -68,17 +71,26 @@ export function createDemoAcademicData(): UserAcademicData {
   inThreeDays.setDate(now.getDate() + 3);
   inThreeDays.setHours(23, 59, 0, 0);
 
+  const inFourDays = new Date(now);
+  inFourDays.setDate(now.getDate() + 4);
+  inFourDays.setHours(23, 59, 0, 0);
+
+  const inFiveDays = new Date(now);
+  inFiveDays.setDate(now.getDate() + 5);
+  inFiveDays.setHours(20, 0, 0, 0);
+
   return {
     tasks: [
       {
         id: "tsk_demo_1",
-        title: "Checkpoint MVP",
-        description: "Buat prototipe aplikasi mobile di Figma dengan minimal 5 layar yang saling terhubung.\n\nKumpulkan tautan prototipe dan dokumentasi PDF di Elena.",
+        title: "Checkpoint MVP Prototype",
+        description: "Buat prototipe aplikasi mobile di Figma dengan minimal 5 layar yang saling terhubung.\n\nSertakan link Figma dan hasil usability testing di Elena.",
         course: "Perancangan Desain UI/UX",
         deadline: todayEvening.toISOString(),
         status: "belum_mulai",
         elenaUrl: "https://elena.nurulfikri.ac.id",
         sourceClassCode: "UIUX-26B",
+        sharedSyncId: "sync_tsk_uiux_1",
       },
       {
         id: "tsk_demo_2",
@@ -91,15 +103,38 @@ export function createDemoAcademicData(): UserAcademicData {
       {
         id: "tsk_demo_3",
         title: "Analisis Regresi Linear",
+        description: "Unggah file PDF & dataset CSV ke Elena.",
         course: "Statistika",
         deadline: inThreeDays.toISOString(),
         status: "dikerjakan",
         elenaUrl: "https://elena.nurulfikri.ac.id",
         sourceClassCode: "BISDIG-26A",
+        sharedSyncId: "sync_tsk_bisdig_1",
+      },
+      {
+        id: "tsk_demo_5",
+        title: "Design System Audit",
+        course: "Perancangan Desain UI/UX",
+        deadline: inFourDays.toISOString(),
+        status: "belum_mulai",
+        elenaUrl: "https://elena.nurulfikri.ac.id",
+        sourceClassCode: "UIUX-26B",
+        sharedSyncId: "sync_tsk_uiux_2",
+      },
+      {
+        id: "tsk_demo_6",
+        title: "Business Model Canvas UMKM",
+        description: "Presentasi kelompok 10 menit.",
+        course: "Pengantar Bisnis & Manajemen",
+        deadline: inFiveDays.toISOString(),
+        status: "belum_mulai",
+        elenaUrl: "https://elena.nurulfikri.ac.id",
+        sourceClassCode: "BISDIG-26A",
+        sharedSyncId: "sync_tsk_bisdig_2",
       },
       {
         id: "tsk_demo_4",
-        title: "Ringkasan Jurnal Komunikasi",
+        title: "Ringkasan Jurnal Ekonomi Digital",
         course: "Literasi Teknologi Digital",
         deadline: inThreeDays.toISOString(),
         status: "selesai",
@@ -116,8 +151,10 @@ export function createDemoAcademicData(): UserAcademicData {
         startTime: "09:00",
         endTime: "11:30",
         room: "Ruang B-101",
+        classCode: "1BD01",
         type: "Kuliah",
         sourceClassCode: "BISDIG-26A",
+        sharedSyncId: "sync_sch_bisdig_1",
       },
       {
         id: "sch_demo_2",
@@ -126,6 +163,7 @@ export function createDemoAcademicData(): UserAcademicData {
         startTime: "13:00",
         endTime: "14:40",
         room: "Ruang B-101",
+        classCode: "1BD01",
         type: "Kuliah",
       },
       {
@@ -135,6 +173,7 @@ export function createDemoAcademicData(): UserAcademicData {
         startTime: "15:20",
         endTime: "17:00",
         room: "Ruang B-101",
+        classCode: "1BD01",
         type: "Kuliah",
       },
       {
@@ -144,8 +183,20 @@ export function createDemoAcademicData(): UserAcademicData {
         startTime: "08:00",
         endTime: "10:30",
         room: "Lab Desain 2",
+        classCode: "1BD01",
         type: "Praktikum",
         sourceClassCode: "UIUX-26B",
+        sharedSyncId: "sync_sch_uiux_1",
+      },
+      {
+        id: "sch_demo_7",
+        day: "Rabu",
+        course: "Pendidikan Agama",
+        startTime: "08:00",
+        endTime: "09:40",
+        room: "Ruang A-304",
+        classCode: "1BD01",
+        type: "Kuliah",
       },
       {
         id: "sch_demo_5",
@@ -154,8 +205,21 @@ export function createDemoAcademicData(): UserAcademicData {
         startTime: "10:00",
         endTime: "12:00",
         room: "Ruang B2.04",
+        classCode: "1BD01",
         type: "Kuliah",
         sourceClassCode: "BISDIG-26A",
+        sharedSyncId: "sync_sch_bisdig_2",
+      },
+      {
+        id: "sch_demo_8",
+        day: "Kamis",
+        course: "Studio Interaksi Manusia-Komputer",
+        startTime: "09:30",
+        endTime: "11:10",
+        room: "Lab Desain 1",
+        type: "Praktikum",
+        sourceClassCode: "UIUX-26B",
+        sharedSyncId: "sync_sch_uiux_2",
       },
       {
         id: "sch_demo_6",
@@ -164,8 +228,20 @@ export function createDemoAcademicData(): UserAcademicData {
         startTime: "13:00",
         endTime: "15:00",
         room: "Ruang A1.12",
+        classCode: "1BD01",
         type: "Kuliah",
         sourceClassCode: "BISDIG-26A",
+        sharedSyncId: "sync_sch_bisdig_3",
+      },
+      {
+        id: "sch_demo_9",
+        day: "Jumat",
+        course: "Ekonomi Digital",
+        startTime: "08:30",
+        endTime: "11:00",
+        room: "Ruang A-304",
+        classCode: "1BD01",
+        type: "Kuliah",
       },
     ],
     classes: [
@@ -186,32 +262,7 @@ export function createDemoAcademicData(): UserAcademicData {
         createdAt: "2026-11-03T08:00:00.000Z",
       },
     ],
-    groups: [
-      {
-        id: "grp_demo_1",
-        name: "Kelompok 4 · Business Model Canvas",
-        course: "Pengantar Bisnis & Manajemen",
-        memberCount: 5,
-        memberInitials: ["Z", "N", "A"],
-        progress: 60,
-      },
-      {
-        id: "grp_demo_2",
-        name: "Kelompok 1 · Checkpoint MVP",
-        course: "Perancangan Desain UI/UX",
-        memberCount: 4,
-        memberInitials: ["Z", "N", "A"],
-        progress: 30,
-      },
-      {
-        id: "grp_demo_3",
-        name: "Kelompok 2 · Studi Kasus Regresi",
-        course: "Statistika",
-        memberCount: 5,
-        memberInitials: ["Z", "N", "A"],
-        progress: 80,
-      },
-    ],
+    groups: Object.values(getDefaultGroupRegistry()),
   };
 }
 

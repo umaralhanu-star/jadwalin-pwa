@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { TaskDetails } from "@/components/modals/TaskDetails";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { HomeTab } from "@/components/tabs/HomeTab";
 import { TugasTab } from "@/components/tabs/TugasTab";
 import type { ScheduleView } from "@/lib/schedule";
+import type { TaskItem, TaskStatus } from "@/types/jadwalin";
 import { JadwalTab } from "@/components/tabs/JadwalTab";
 import { KelasTab } from "@/components/tabs/KelasTab";
 import { ProfilTab } from "@/components/tabs/ProfilTab";
@@ -16,18 +17,54 @@ import { NotificationsScreen } from "@/components/modals/NotificationsScreen";
 import { PwaInstallBanner } from "@/components/pwa/PwaInstallBanner";
 
 export function AppShell() {
-  const { activeTab, setActiveTab } = useApp();
+  const { activeTab, setActiveTab, updateTaskStatus } = useApp();
   const [scheduleView, setScheduleView] = useState<ScheduleView>("classes");
   const [scheduleDay, setScheduleDay] = useState<string | null>(null);
+  const [pendingClassCode, setPendingClassCode] = useState<string | null>(null);
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const [quickUndo, setQuickUndo] = useState<{
+    id: string;
+    previous: TaskStatus;
+  } | null>(null);
+  const [showWaModal, setShowWaModal] = useState(false);
+  const [showAlinModal, setShowAlinModal] = useState(false);
+  const [showNotifs, setShowNotifs] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== "jadwal") {
+      setScheduleView("classes");
+      setScheduleDay(null);
+    }
+  }, [activeTab]);
+
   function openSchedule(v: ScheduleView, key?: string) {
     setScheduleView(v);
     setScheduleDay(key || null);
     setActiveTab("jadwal");
   }
-  const [taskId, setTaskId] = useState<string | null>(null);
-  const [showWaModal, setShowWaModal] = useState(false);
-  const [showAlinModal, setShowAlinModal] = useState(false);
-  const [showNotifs, setShowNotifs] = useState(false);
+
+  const openClassDetail = useCallback(
+    (classCode: string) => {
+      setPendingClassCode(classCode);
+      setActiveTab("kelas");
+    },
+    [setActiveTab]
+  );
+
+  const handleQuickToggleTask = useCallback(
+    (task: TaskItem) => {
+      if (task.status === "selesai") {
+        updateTaskStatus(task.id, "belum_mulai");
+        setQuickUndo((prev) => (prev?.id === task.id ? null : prev));
+      } else {
+        setQuickUndo({ id: task.id, previous: task.status });
+        updateTaskStatus(task.id, "selesai");
+      }
+    },
+    [updateTaskStatus]
+  );
+
+  const clearQuickUndo = useCallback(() => setQuickUndo(null), []);
 
   return (
     <div
@@ -38,6 +75,7 @@ export function AppShell() {
         <HomeTab
           onSchedule={openSchedule}
           onOpenTask={setTaskId}
+          onQuickToggleTask={handleQuickToggleTask}
           onOpenAlin={() => setShowAlinModal(true)}
           onOpenNotifs={() => setShowNotifs(true)}
         />
@@ -46,6 +84,7 @@ export function AppShell() {
       {activeTab === "tugas" && (
         <TugasTab
           onOpenTask={setTaskId}
+          onQuickToggleTask={handleQuickToggleTask}
           onOpenWaModal={() => setShowWaModal(true)}
           onOpenAlin={() => setShowAlinModal(true)}
         />
@@ -53,14 +92,21 @@ export function AppShell() {
 
       {activeTab === "jadwal" && (
         <JadwalTab
-          key={scheduleView + scheduleDay}
+          key={scheduleView + (scheduleDay || "")}
           initialView={scheduleView}
           initialDay={scheduleDay}
           onOpenAlin={() => setShowAlinModal(true)}
         />
       )}
 
-      {activeTab === "kelas" && <KelasTab onOpenTask={setTaskId} />}
+      {activeTab === "kelas" && (
+        <KelasTab
+          onOpenTask={setTaskId}
+          onSchedule={openSchedule}
+          initialClassCode={pendingClassCode}
+          onConsumeInitialClassCode={() => setPendingClassCode(null)}
+        />
+      )}
 
       {activeTab === "profil" && (
         <ProfilTab onOpenWaModal={() => setShowWaModal(true)} onOpenNotifs={() => setShowNotifs(true)} />
@@ -79,16 +125,27 @@ export function AppShell() {
       <WhatsAppReminderModal open={showWaModal} onClose={() => setShowWaModal(false)} />
 
       {/* Full-Screen Alin AI Chat */}
-      <AlinModal open={showAlinModal} onClose={() => setShowAlinModal(false)} />
+      <AlinModal
+        open={showAlinModal}
+        onClose={() => setShowAlinModal(false)}
+        onNavigateToTasks={() => setActiveTab("tugas")}
+        onNavigateToSchedule={(date) => openSchedule("classes", date)}
+      />
 
       {/* Full-Screen Notifications (Semua | Kelas | Deadline | Jadwal) */}
       <NotificationsScreen
         onSchedule={openSchedule}
         onOpenTask={setTaskId}
+        onOpenClass={openClassDetail}
         open={showNotifs}
         onClose={() => setShowNotifs(false)}
       />
-      <TaskDetails taskId={taskId} onClose={() => setTaskId(null)} />
+      <TaskDetails
+        taskId={taskId}
+        onClose={() => setTaskId(null)}
+        externalUndo={quickUndo}
+        onClearExternalUndo={clearQuickUndo}
+      />
     </div>
   );
 }

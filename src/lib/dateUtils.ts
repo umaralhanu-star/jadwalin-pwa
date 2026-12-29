@@ -193,3 +193,35 @@ export function isTaskUrgent(task: TaskItem): boolean {
   if (task.status === "selesai") return false;
   return formatDeadlineRelative(task.deadline).isUrgent;
 }
+
+/**
+ * Returns the latest ISO timestamp at which an urgent task entered an urgent state
+ * (creation time, H-2 midnight threshold, or deadline overdue crossover), or null if not urgent.
+ * Used to keep unread notification badges accurate even after earlier "Mark as read" clicks.
+ */
+export function getTaskUnreadTriggerIso(
+  task: TaskItem,
+  now: Date = new Date()
+): string | null {
+  if (!isTaskUrgent(task)) return null;
+  const due = new Date(task.deadline);
+  if (Number.isNaN(due.getTime())) return null;
+
+  const h2Start = new Date(
+    due.getFullYear(),
+    due.getMonth(),
+    due.getDate() - 2,
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  const overdueStart = due.getTime();
+  const phaseMs = now.getTime() >= overdueStart ? overdueStart : h2Start;
+  const createdMs = task.createdAt ? Date.parse(task.createdAt) : 0;
+  const triggerMs = Math.max(
+    Number.isFinite(createdMs) ? createdMs : 0,
+    phaseMs
+  );
+  return new Date(triggerMs).toISOString();
+}

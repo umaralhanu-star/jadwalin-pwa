@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Bell, MessageCircle, Plus, Search, Users } from "lucide-react";
+import { Bell, Check, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { useApp } from "@/context/AppContext";
+import type { TaskItem } from "@/types/jadwalin";
 import { JadwalinLogo, JadwalinStar } from "@/components/brand/JadwalinLogo";
 import { HeaderSnow } from "@/components/ui/HeaderSnow";
 import { ScheduleDialog, Timeline } from "../schedule/Agenda";
@@ -22,6 +23,7 @@ import { tr } from "@/lib/i18n";
 interface HomeTabProps {
   onSchedule: (v: ScheduleView, date?: string) => void;
   onOpenTask: (id: string) => void;
+  onQuickToggleTask: (task: TaskItem) => void;
   onOpenAlin: () => void;
   onOpenNotifs: () => void;
 }
@@ -51,7 +53,13 @@ function SectionTitle({
   );
 }
 
-export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: HomeTabProps) {
+export function HomeTab({
+  onSchedule,
+  onOpenTask,
+  onQuickToggleTask,
+  onOpenAlin,
+  onOpenNotifs,
+}: HomeTabProps) {
   const { currentUser, academicData, hasUnreadNotifs, timeFormat, language, setActiveTab, snowMode } =
     useApp();
   const [query, setQuery] = useState("");
@@ -73,7 +81,7 @@ export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: Ho
   const day = daily(academicData, today);
   const todaysClasses = day.classes;
   const schedules = todaysClasses.filter((s) => [s.course, s.room].join(" ").toLowerCase().includes(q));
-  const nearest = academicData.schedules
+  const upcomingExams = academicData.schedules
     .filter(
       (s) =>
         s.exam &&
@@ -81,10 +89,17 @@ export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: Ho
         (s.date > today || (s.date === today && s.endTime > now.toTimeString().slice(0, 5))) &&
         [s.course, s.room, s.exam].join(" ").toLowerCase().includes(q),
     )
-    .sort(byDate)[0];
-  const countdown = nearest?.date ? daysBetween(today, nearest.date) : Infinity;
+    .sort(byDate);
+  const nearest = upcomingExams[0];
+  const nearestExamDate = nearest?.date;
+  const nearestDayExams = nearestExamDate
+    ? nearestExamDate === today && !q
+      ? day.exams
+      : upcomingExams.filter((s) => s.date === nearestExamDate)
+    : [];
+  const countdown = nearestExamDate ? daysBetween(today, nearestExamDate) : Infinity;
   const upcoming = academicData.events
-    .filter((e) => e.endDate >= today && e.startDate >= today && daysBetween(today, e.startDate) <= 7)
+    .filter((e) => e.endDate >= today && daysBetween(today, e.startDate) <= 7)
     .sort(byStart)[0];
   const urgent = academicData.tasks.filter(isTaskUrgent);
   const tasks = (
@@ -210,21 +225,34 @@ export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: Ho
           </section>
         ) : (
           <>
-            {nearest?.date && (countdown <= 7 || q) && (
+            {nearestExamDate && nearestDayExams.length > 0 && (countdown <= 7 || q) && (
               <section>
                 <SectionTitle
-                  title={tr(language, "Ujian Terdekat", "Next Exam")}
+                  title={
+                    countdown === 0
+                      ? tr(language, "Ujian Hari Ini", "Today's Exams")
+                      : tr(language, "Ujian Terdekat", "Next Exam")
+                  }
                   actionLabel={tr(language, "Lihat semua", "See all")}
-                  onClick={() => onSchedule("exams")}
+                  onClick={() => onSchedule("exams", nearestExamDate)}
                 />
                 <p className={"text-[13px] font-semibold " + accent}>
-                  {displayDate(nearest.date, language, { weekday: "long", day: "numeric", month: "long" })}{" "}
+                  {displayDate(nearestExamDate, language, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  })}{" "}
                   ·{" "}
                   {countdown
                     ? tr(language, "H-" + countdown, countdown + "d left")
                     : tr(language, "Hari ini", "Today")}
                 </p>
-                <Timeline items={[nearest]} date={nearest.date} now={now} onOpen={setSchedule} />
+                <Timeline
+                  items={nearestDayExams}
+                  date={nearestExamDate}
+                  now={now}
+                  onOpen={setSchedule}
+                />
               </section>
             )}
             <section>
@@ -278,31 +306,60 @@ export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: Ho
                       ? "text-orange-700 dark:text-orange-400"
                       : muted;
                   return (
-                    <button
+                    <div
                       key={task.id}
-                      onClick={() => onOpenTask(task.id)}
-                      className="group flex gap-3 w-full text-left py-4 first:pt-2 cursor-pointer"
+                      className="flex items-start gap-2.5 py-4 first:pt-2"
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${task.status === "dikerjakan" ? accent : "text-slate-400"}`}
+                      <button
+                        type="button"
+                        onClick={() => onQuickToggleTask(task)}
+                        aria-label={
+                          task.status === "selesai"
+                            ? tr(language, `Batal selesai: ${task.title}`, `Mark incomplete: ${task.title}`)
+                            : tr(language, `Tandai selesai: ${task.title}`, `Mark complete: ${task.title}`)
+                        }
+                        className="mt-0.5 -m-1.5 p-1.5 shrink-0 rounded-full cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
                       >
-                        {task.status === "dikerjakan" && <span className="block w-1/2 h-full bg-current" />}
-                      </span>
-                      <span className="sr-only">{getStatusLabel(task.status, language)}</span>
-                      <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-[15px] font-semibold group-hover:underline">
-                          {task.title}
+                        {task.status === "selesai" ? (
+                          <Check
+                            aria-hidden="true"
+                            size={18}
+                            strokeWidth={3}
+                            className="rounded-full bg-teal-brand p-0.5 text-white"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className={`block size-[18px] rounded-full border-2 overflow-hidden ${
+                              task.status === "dikerjakan" ? accent : "text-slate-400"
+                            }`}
+                          >
+                            {task.status === "dikerjakan" && (
+                              <span className="block w-1/2 h-full bg-current" />
+                            )}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenTask(task.id)}
+                        className="group flex flex-1 items-start gap-3 text-left cursor-pointer min-w-0"
+                      >
+                        <span className="sr-only">{getStatusLabel(task.status, language)}</span>
+                        <span className="min-w-0 flex-1 break-words">
+                          <span className="block text-[15px] font-semibold group-hover:underline">
+                            {task.title}
+                          </span>
+                          <span className={`block mt-1 text-[13px] ${muted}`}>{task.course}</span>
                         </span>
-                        <span className={`block mt-1 text-[13px] ${muted}`}>{task.course}</span>
-                      </span>
-                      <span className="text-right text-[13px] leading-[22px]">
-                        <span className={`block font-semibold ${color}`}>{date}</span>
-                        <span className={`block mt-1 tabular-nums ${muted}`}>
-                          {dl.timeText.replace(" WIB", "")}
+                        <span className="text-right text-[13px] leading-[22px] shrink-0">
+                          <span className={`block font-semibold ${color}`}>{date}</span>
+                          <span className={`block mt-1 tabular-nums ${muted}`}>
+                            {dl.timeText.replace(" WIB", "")}
+                          </span>
                         </span>
-                      </span>
-                    </button>
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -315,11 +372,22 @@ export function HomeTab({ onSchedule, onOpenTask, onOpenAlin, onOpenNotifs }: Ho
                   onClick={() => onSchedule("academic", upcoming.startDate)}
                 />
                 <button
-                  className="w-full text-left text-sm font-semibold"
-                  onClick={() => onSchedule("academic", upcoming.startDate)}
+                  className="w-full text-left text-sm font-semibold cursor-pointer group"
+                  onClick={() =>
+                    onSchedule(
+                      "academic",
+                      upcoming.startDate < today ? today : upcoming.startDate
+                    )
+                  }
                 >
-                  <span className={accent}>{displayDate(upcoming.startDate, language)}</span> ·{" "}
-                  {upcoming.title}
+                  <span className={accent}>
+                    {upcoming.startDate !== upcoming.endDate
+                      ? `${displayDate(upcoming.startDate, language)} – ${displayDate(upcoming.endDate, language)}`
+                      : displayDate(upcoming.startDate, language)}
+                    {upcoming.startDate <= today &&
+                      ` (${tr(language, "Berlangsung", "Ongoing")})`}
+                  </span>{" "}
+                  · <span className="group-hover:underline">{upcoming.title}</span>
                   {upcoming.reviewNote && (
                     <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">
                       {tr(language, "Tanggal perlu konfirmasi", "Date needs confirmation")}

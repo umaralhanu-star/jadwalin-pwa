@@ -5,6 +5,7 @@ import { AnimatePresence, motion, PanInfo } from "framer-motion";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
 import { tr } from "@/lib/i18n";
+import { Language } from "@/types/jadwalin";
 import {
   ArrowDown,
   ArrowRight,
@@ -143,9 +144,9 @@ export function IntroSlides({
               transition={{ duration: 0.28, ease: "easeOut" }}
               className="w-full"
             >
-              {step === 0 && <SlideCollectVisual />}
-              {step === 1 && <SlideOrganizeVisual />}
-              {step === 2 && <SlideRemindVisual />}
+              {step === 0 && <SlideCollectVisual language={language} />}
+              {step === 1 && <SlideOrganizeVisual language={language} />}
+              {step === 2 && <SlideRemindVisual language={language} />}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -224,7 +225,7 @@ export function IntroSlides({
   );
 }
 
-function SlideCollectVisual() {
+function SlideCollectVisual({ language }: { language: Language }) {
   return (
     <div className="flex flex-col items-center">
       {/* 3 Circular Icons with yellow dots */}
@@ -244,7 +245,8 @@ function SlideCollectVisual() {
       </div>
 
       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white dark:bg-zinc-800 text-[11px] font-semibold text-[#0D7A6F] dark:text-[#2DD4BF] shadow-xs mb-3.5">
-        <ArrowDown className="w-3 h-3" /> Terkumpul otomatis
+        <ArrowDown className="w-3 h-3" />{" "}
+        {tr(language, "Terkumpul otomatis", "Collected automatically")}
       </span>
 
       {/* Pusat Akademik Card */}
@@ -252,10 +254,10 @@ function SlideCollectVisual() {
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
             <Layers className="w-3.5 h-3.5 text-[#0D7A6F] dark:text-[#2DD4BF]" />
-            Pusat Akademik
+            {tr(language, "Pusat Akademik", "Academic Hub")}
           </span>
           <span className="px-2.5 py-0.5 rounded-full bg-[#E6F7F4] dark:bg-[#143536] text-[10px] font-bold text-[#0D7A6F] dark:text-[#2DD4BF]">
-            3 terkumpul
+            {tr(language, "3 terkumpul", "3 collected")}
           </span>
         </div>
 
@@ -265,14 +267,16 @@ function SlideCollectVisual() {
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold truncate">Analisis Regresi Linear</p>
+              <p className="text-xs font-bold truncate">
+                {tr(language, "Analisis Regresi Linear", "Linear Regression Analysis")}
+              </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Statistika · Tugas Kuliah
+                {tr(language, "Statistika · Tugas Kuliah", "Statistics · Assignment")}
               </p>
             </div>
           </div>
           <span className="px-2 py-0.5 rounded-full bg-[#FFEBEB] dark:bg-red-950/60 text-[10px] font-bold text-[#DC2626] dark:text-red-400">
-            Tugas
+            {tr(language, "Tugas", "Task")}
           </span>
         </div>
 
@@ -282,14 +286,16 @@ function SlideCollectVisual() {
               <Calendar className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold truncate">Pengantar Bisnis</p>
+              <p className="text-xs font-bold truncate">
+                {tr(language, "Pengantar Bisnis", "Intro to Business")}
+              </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Kamis, 13.00 · Ruang A1.12
+                {tr(language, "Kamis, 13.00 · Ruang A1.12", "Thu, 13:00 · Room A1.12")}
               </p>
             </div>
           </div>
           <span className="px-2 py-0.5 rounded-full bg-[#E6F7F4] dark:bg-[#143536] text-[10px] font-bold text-[#0D7A6F] dark:text-[#2DD4BF]">
-            Kuliah
+            {tr(language, "Kuliah", "Class")}
           </span>
         </div>
 
@@ -301,7 +307,7 @@ function SlideCollectVisual() {
             <div className="min-w-0">
               <p className="text-xs font-bold truncate">Dataset regresi linear.csv</p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Materi Pertemuan 10 · 18 KB
+                {tr(language, "Materi Pertemuan 10 · 18 KB", "Week 10 Material · 18 KB")}
               </p>
             </div>
           </div>
@@ -312,7 +318,7 @@ function SlideCollectVisual() {
   );
 }
 
-function SlideOrganizeVisual() {
+function SlideOrganizeVisual({ language }: { language: Language }) {
   return (
     <div className="space-y-3">
       {/* 1. Alin AI Quick Add Preview */}
@@ -322,26 +328,36 @@ function SlideOrganizeVisual() {
             <span className="h-6 w-6 rounded-lg bg-[#0D7A6F] flex items-center justify-center">
               <Sparkles className="w-3.5 h-3.5 text-[#F5A623]" />
             </span>
-            Alin · Asisten AI
+            {tr(language, "Alin · Asisten Akademik", "Alin · Academic Assistant")}
           </span>
           <span className="px-2 py-0.5 rounded-full bg-[#E6F7F4] dark:bg-[#143536] text-[10px] font-bold text-[#0D7A6F] dark:text-[#2DD4BF]">
-            Ekstrak Otomatis
+            {tr(language, "Ekstrak Otomatis", "Auto-Extract")}
           </span>
         </div>
 
         {/* User natural prompt bubble */}
         <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 px-3 py-2 text-[11px] italic text-slate-600 dark:text-slate-300 border border-slate-100 dark:border-slate-700/60">
-          &ldquo;Kumpulin makalah UI/UX besok jam 20.00&rdquo;
+          &ldquo;
+          {tr(
+            language,
+            "Kumpulin makalah UI/UX besok jam 20.00",
+            "Submit UI/UX paper tomorrow at 20:00"
+          )}
+          &rdquo;
         </div>
 
         {/* Extracted task preview */}
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[#E6F7F4]/70 dark:bg-[#143536]/60 px-3 py-2 border border-[#0D7A6F]/15">
           <div className="min-w-0">
             <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              Makalah UI/UX
+              {tr(language, "Makalah UI/UX", "UI/UX Paper")}
             </p>
             <p className="text-[10px] text-slate-500 dark:text-slate-300 truncate">
-              Perancangan UI/UX · Besok, 20.00
+              {tr(
+                language,
+                "Perancangan UI/UX · Besok, 20.00",
+                "UI/UX Design · Tomorrow, 20:00"
+              )}
             </p>
           </div>
           <CheckCircle2 className="w-4 h-4 text-[#0D7A6F] dark:text-[#2DD4BF] shrink-0" />
@@ -359,7 +375,7 @@ function SlideOrganizeVisual() {
             <div className="min-w-0">
               <p className="text-xs font-bold truncate">Bisnis Digital 2026 A</p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                28 anggota · Sinkron otomatis
+                {tr(language, "28 anggota · Sinkron otomatis", "28 members · Auto-synced")}
               </p>
             </div>
           </div>
@@ -370,26 +386,30 @@ function SlideOrganizeVisual() {
 
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E3F6F3] dark:bg-teal-950/60 text-[10px] font-bold text-[#0D7A6F] dark:text-[#2DD4BF]">
-            <CheckCircle2 className="w-3 h-3" /> 4 Jadwal masuk
+            <CheckCircle2 className="w-3 h-3" />{" "}
+            {tr(language, "3 Jadwal masuk", "3 Classes synced")}
           </span>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FEF4D1] dark:bg-amber-950/60 text-[10px] font-bold text-[#B45309] dark:text-amber-300">
-            <CheckCircle2 className="w-3 h-3" /> 3 Tugas tersinkron
+            <CheckCircle2 className="w-3 h-3" />{" "}
+            {tr(language, "2 Tugas tersinkron", "2 Tasks synced")}
           </span>
         </div>
       </div>
 
       {/* 3. Compact Personal Status Strip */}
       <div className="rounded-2xl bg-white dark:bg-[#18181B] px-3.5 py-2.5 shadow-sm border border-slate-100/80 dark:border-white/[0.08] flex items-center justify-between text-[10px] font-bold">
-        <span className="text-slate-500 dark:text-slate-400">Status personal:</span>
+        <span className="text-slate-500 dark:text-slate-400">
+          {tr(language, "Status personal:", "Personal status:")}
+        </span>
         <div className="flex items-center gap-1.5">
           <span className="px-2 py-0.5 rounded-full bg-[#FFEBEB] dark:bg-red-950/50 text-[#B91C1C] dark:text-red-400">
-            Belum mulai
+            {tr(language, "Belum mulai", "Not started")}
           </span>
           <span className="px-2 py-0.5 rounded-full bg-[#FEF4D1] dark:bg-amber-950/50 text-[#B45309] dark:text-amber-300">
-            Dikerjakan
+            {tr(language, "Dikerjakan", "In progress")}
           </span>
           <span className="px-2 py-0.5 rounded-full bg-[#E3F6F3] dark:bg-teal-950/50 text-[#0D7A6F] dark:text-[#2DD4BF]">
-            Selesai
+            {tr(language, "Selesai", "Done")}
           </span>
         </div>
       </div>
@@ -397,25 +417,27 @@ function SlideOrganizeVisual() {
   );
 }
 
-function SlideRemindVisual() {
+function SlideRemindVisual({ language }: { language: Language }) {
   return (
     <div className="space-y-3">
       {/* Teal Countdown Card */}
       <div className="rounded-2xl bg-[#0D7A6F] text-white p-4 shadow-md">
         <div className="flex items-center justify-between mb-3">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/90">
-            <Clock className="w-3.5 h-3.5" /> Sisa waktu pengumpulan
+            <Clock className="w-3.5 h-3.5" />{" "}
+            {tr(language, "Sisa waktu pengumpulan", "Time left until due")}
           </span>
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFEBEB] text-[10px] font-bold text-[#DC2626]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" /> H-1
+            <span className="h-1.5 w-1.5 rounded-full bg-[#DC2626]" />{" "}
+            {tr(language, "H-1", "1d left")}
           </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           {[
-            { num: "04", label: "Hari" },
-            { num: "14", label: "Jam" },
-            { num: "18", label: "Menit" },
+            { num: "04", label: tr(language, "Hari", "Days") },
+            { num: "14", label: tr(language, "Jam", "Hours") },
+            { num: "18", label: tr(language, "Menit", "Mins") },
           ].map((b) => (
             <div
               key={b.label}
@@ -431,7 +453,11 @@ function SlideRemindVisual() {
 
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-white/90">
           <span className="h-1.5 w-1.5 rounded-full bg-[#6BE3CF]" />
-          H-2 · Cicil sekarang, tenang kemudian.
+          {tr(
+            language,
+            "H-2 · Cicil sekarang, tenang kemudian.",
+            "2 days early · Start now, stay calm later."
+          )}
         </p>
       </div>
 
@@ -444,9 +470,11 @@ function SlideRemindVisual() {
               <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#F5A623]" />
             </div>
             <div>
-              <p className="text-xs font-bold">Pengingat WhatsApp</p>
+              <p className="text-xs font-bold">
+                {tr(language, "Pengingat WhatsApp", "WhatsApp Reminder")}
+              </p>
               <p className="text-[10px] font-semibold text-[#0D7A6F] dark:text-[#2DD4BF]">
-                H-2 aktif · Otomatis
+                {tr(language, "2 Hari / 1 Hari / 12 Jam", "2 Days / 1 Day / 12 Hours")}
               </p>
             </div>
           </div>
@@ -457,10 +485,20 @@ function SlideRemindVisual() {
 
         <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 p-2.5 border border-slate-100 dark:border-slate-700/60">
           <p className="text-[11px] leading-relaxed font-medium text-slate-800 dark:text-slate-200">
-            &ldquo;Halo Zidan! Analisis Regresi Linear deadline besok pukul 23.59 WIB.&rdquo;
+            &ldquo;
+            {tr(
+              language,
+              "Halo Zidan! Analisis Regresi Linear deadline besok pukul 23.59 WIB.",
+              "Hi Zidan! Linear Regression Analysis is due tomorrow at 23:59."
+            )}
+            &rdquo;
           </p>
           <p className="mt-1 text-[10px] text-slate-400">
-            Terkirim otomatis oleh Jadwalin · 08.00
+            {tr(
+              language,
+              "Terkirim otomatis oleh Jadwalin · 08.00",
+              "Sent automatically by Jadwalin · 08:00"
+            )}
           </p>
         </div>
       </div>

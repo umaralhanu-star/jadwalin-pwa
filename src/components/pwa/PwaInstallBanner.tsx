@@ -117,7 +117,7 @@ export function PwaInstallBanner() {
           <button
             type="button"
             onClick={handleDismiss}
-            aria-label="Tutup banner instalasi"
+            aria-label={tr(language, "Tutup banner instalasi", "Dismiss install banner")}
             className="h-7 w-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 flex items-center justify-center cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />

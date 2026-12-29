@@ -1,4 +1,9 @@
-import { ClassAnnouncement, ScheduleItem, TaskItem } from "@/types/jadwalin";
+import {
+  ClassAnnouncement,
+  ScheduleItem,
+  StudyGroup,
+  TaskItem,
+} from "@/types/jadwalin";
 
 export interface SharedClassRecord {
   code: string;
@@ -49,6 +54,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           elenaUrl: "https://elena.nurulfikri.ac.id",
           description: "Unggah file PDF & dataset CSV ke Elena.",
           sourceClassCode: "BISDIG-26A",
+          sharedSyncId: "sync_tsk_bisdig_1",
         },
         {
           title: "Business Model Canvas UMKM",
@@ -57,6 +63,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           elenaUrl: "https://elena.nurulfikri.ac.id",
           description: "Presentasi kelompok 10 menit.",
           sourceClassCode: "BISDIG-26A",
+          sharedSyncId: "sync_tsk_bisdig_2",
         },
       ],
       schedules: [
@@ -68,6 +75,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           room: "Ruang B-101",
           type: "Kuliah",
           sourceClassCode: "BISDIG-26A",
+          sharedSyncId: "sync_sch_bisdig_1",
         },
         {
           day: "Rabu",
@@ -77,6 +85,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           room: "Ruang B2.04",
           type: "Kuliah",
           sourceClassCode: "BISDIG-26A",
+          sharedSyncId: "sync_sch_bisdig_2",
         },
         {
           day: "Kamis",
@@ -86,6 +95,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           room: "Ruang A1.12",
           type: "Kuliah",
           sourceClassCode: "BISDIG-26A",
+          sharedSyncId: "sync_sch_bisdig_3",
         },
       ],
     },
@@ -116,6 +126,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           elenaUrl: "https://elena.nurulfikri.ac.id",
           description: "Sertakan link Figma dan hasil usability testing.",
           sourceClassCode: "UIUX-26B",
+          sharedSyncId: "sync_tsk_uiux_1",
         },
         {
           title: "Design System Audit",
@@ -123,6 +134,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           deadline: makeFutureIso(4, 23, 59),
           elenaUrl: "https://elena.nurulfikri.ac.id",
           sourceClassCode: "UIUX-26B",
+          sharedSyncId: "sync_tsk_uiux_2",
         },
       ],
       schedules: [
@@ -134,6 +146,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           room: "Lab Desain 2",
           type: "Praktikum",
           sourceClassCode: "UIUX-26B",
+          sharedSyncId: "sync_sch_uiux_1",
         },
         {
           day: "Kamis",
@@ -143,6 +156,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           room: "Lab Desain 1",
           type: "Praktikum",
           sourceClassCode: "UIUX-26B",
+          sharedSyncId: "sync_sch_uiux_2",
         },
       ],
     },
@@ -159,6 +173,7 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           deadline: makeFutureIso(2, 17, 0),
           elenaUrl: "https://elena.nurulfikri.ac.id",
           sourceClassCode: "STAT-26C",
+          sharedSyncId: "sync_tsk_stat_1",
         },
       ],
       schedules: [
@@ -170,7 +185,67 @@ export function getDefaultClassRegistry(): Record<string, SharedClassRecord> {
           room: "Ruang B2.04",
           type: "Kuliah",
           sourceClassCode: "STAT-26C",
+          sharedSyncId: "sync_sch_stat_1",
         },
+      ],
+    },
+  };
+}
+
+export const GROUP_REGISTRY_KEY = "jadwalin_group_registry";
+
+export function getDefaultGroupRegistry(): Record<string, StudyGroup> {
+  return {
+    "GRP-BMC4": {
+      id: "grp_demo_1",
+      code: "GRP-BMC4",
+      name: "Kelompok 4 · Business Model Canvas",
+      course: "Pengantar Bisnis & Manajemen",
+      memberCount: 5,
+      memberInitials: ["Z", "N", "A"],
+      progress: 60,
+      workspaceUrl: "https://www.canva.com",
+      notes: "Presentasi Kamis depan maksimal 10 menit + sesi tanya jawab.",
+      subtasks: [
+        { id: "sub_bmc_1", title: "Riset profil UMKM & masalah pelanggan", assignee: "Zidan", done: true },
+        { id: "sub_bmc_2", title: "Susun 9 blok Business Model Canvas", assignee: "Nabila", done: true },
+        { id: "sub_bmc_3", title: "Analisis struktur biaya & arus pendapatan", assignee: "Arif", done: true },
+        { id: "sub_bmc_4", title: "Desain slide pitch deck di Canva", assignee: "Dina", done: false },
+        { id: "sub_bmc_5", title: "Latihan presentasi 10 menit", assignee: "Semua", done: false },
+      ],
+    },
+    "GRP-MVP1": {
+      id: "grp_demo_2",
+      code: "GRP-MVP1",
+      name: "Kelompok 1 · Checkpoint MVP",
+      course: "Perancangan Desain UI/UX",
+      memberCount: 4,
+      memberInitials: ["Z", "N", "A"],
+      progress: 50,
+      workspaceUrl: "https://www.figma.com",
+      notes: "Pastikan minimal 5 layar utama saling terhubung di prototype Figma.",
+      subtasks: [
+        { id: "sub_mvp_1", title: "User flow & wireframe low-fidelity", assignee: "Zidan", done: true },
+        { id: "sub_mvp_2", title: "Design system warna & komponen", assignee: "Nabila", done: true },
+        { id: "sub_mvp_3", title: "Interaksi prototype 5 layar utama", assignee: "Raka", done: false },
+        { id: "sub_mvp_4", title: "Usability testing ke 3 responden", assignee: "Salsa", done: false },
+      ],
+    },
+    "GRP-STAT2": {
+      id: "grp_demo_3",
+      code: "GRP-STAT2",
+      name: "Kelompok 2 · Studi Kasus Regresi",
+      course: "Statistika",
+      memberCount: 5,
+      memberInitials: ["Z", "N", "A"],
+      progress: 75,
+      workspaceUrl: "https://docs.google.com",
+      notes: "Lampiran output regresi dan interpretasi R-squared wajib masuk PDF.",
+      subtasks: [
+        { id: "sub_st_1", title: "Pembersihan dataset CSV (50 sampel)", assignee: "Zidan", done: true },
+        { id: "sub_st_2", title: "Perhitungan regresi linear & uji-t", assignee: "Farhan", done: true },
+        { id: "sub_st_3", title: "Visualisasi scatter plot & garis tren", assignee: "Nabila", done: true },
+        { id: "sub_st_4", title: "Penulisan kesimpulan laporan akhir PDF", assignee: "Alya", done: false },
       ],
     },
   };

@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Download,
   FileText,
   Globe,
   HelpCircle,
@@ -32,6 +33,8 @@ import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useBackHandler } from "@/lib/backNavigation";
 import { daily, localDate } from "@/lib/schedule";
+import { downloadIcsFile } from "@/lib/icsParser";
+import { DEMO_USER_ID } from "@/lib/storage";
 import { getWaLeadTimeShort, tr } from "@/lib/i18n";
 import { Language } from "@/types/jadwalin";
 
@@ -89,9 +92,13 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     language,
     setLanguage,
     setActiveTab,
+    hasUnreadNotifs,
+    feedbacks,
+    submitFeedback,
     updateCurrentUserProfile,
     changePassword,
     resetCurrentUserData,
+    deleteCurrentAccount,
     logout,
     replaySplash,
   } = useApp();
@@ -109,7 +116,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [showFaqModal, setShowFaqModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
+  const [showDeleteAccModal, setShowDeleteAccModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [icsExportNotice, setIcsExportNotice] = useState<string | null>(null);
 
   // Edit profile state
   const [editName, setEditName] = useState(currentUser?.name || "");
@@ -417,6 +426,92 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           )}
         </section>
 
+        {/* Penghapusan Akun (Hak Subjek Data UU PDP) */}
+        <section className="border-t border-slate-200 pt-5 pb-2 dark:border-zinc-800 space-y-2.5">
+          <h2 className="text-[16px] font-bold tracking-tight text-red-600 dark:text-red-400">
+            {t("Penghapusan Akun", "Account Deletion")}
+          </h2>
+          <p className={`text-xs leading-relaxed ${muted}`}>
+            {t(
+              "Sesuai hak penghapusan data pribadi (UU PDP No. 27/2022), kamu dapat menghapus akun beserta seluruh jadwal, tugas, dan riwayat chat Alin dari perangkat ini.",
+              "Under personal data erasure rights (UU PDP No. 27/2022), you can permanently delete your account along with all schedules, tasks, and Alin chat history from this device."
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowDeleteAccModal(true)}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-500/10 hover:bg-red-500/15 text-sm font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer"
+          >
+            <Trash2 size={16} />
+            {t("Hapus Akun Saya", "Delete My Account")}
+          </button>
+        </section>
+
+        <BottomSheet
+          open={showDeleteAccModal}
+          onClose={() => setShowDeleteAccModal(false)}
+          title={t("Hapus Akun Permanen?", "Permanently Delete Account?")}
+          badge={currentUser?.email}
+        >
+          {currentUser?.id === DEMO_USER_ID ? (
+            <div className="space-y-4">
+              <p className={`text-sm leading-relaxed ${muted}`}>
+                {t(
+                  "Akun Demo Pameran (Zidan) dilindungi agar tetap dapat dicoba oleh pengunjung berikutnya. Kamu dapat mengembalikan seluruh data akun ini ke kondisi awal lewat tombol Reset Data di bawah.",
+                  "The Exhibition Demo Account (Zidan) is protected so future visitors can try it. You can reset all demo data back to its clean initial state below."
+                )}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAccModal(false)}
+                  className="h-11 flex-1 rounded-xl bg-slate-100 dark:bg-zinc-900 text-sm font-semibold cursor-pointer"
+                >
+                  {t("Tutup", "Close")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetCurrentUserData();
+                    setShowDeleteAccModal(false);
+                  }}
+                  className="h-11 flex-1 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
+                >
+                  {t("Reset Data Demo", "Reset Demo Data")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <p className={`text-sm leading-relaxed ${muted}`}>
+                {t(
+                  `Tindakan ini permanen dan tidak dapat dibatalkan. Akun "${currentUser?.name}" beserta seluruh tugas, jadwal, keanggotaan kelas/kelompok, dan chat Alin di perangkat ini akan dihapus sepenuhnya.`,
+                  `This action is permanent and cannot be undone. Account "${currentUser?.name}" and all of its tasks, schedules, class/group memberships, and Alin chats on this device will be completely erased.`
+                )}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAccModal(false)}
+                  className="h-11 flex-1 rounded-xl bg-slate-100 dark:bg-zinc-900 text-sm font-semibold cursor-pointer"
+                >
+                  {t("Batal", "Cancel")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeleteAccModal(false);
+                    deleteCurrentAccount();
+                  }}
+                  className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {t("Ya, Hapus Akun", "Yes, Delete Account")}
+                </button>
+              </div>
+            </div>
+          )}
+        </BottomSheet>
+
         <EditProfileModal
           open={showEditModal}
           onClose={() => setShowEditModal(false)}
@@ -596,6 +691,37 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           <div className="divide-y divide-slate-200 dark:divide-zinc-800">
             <button
               type="button"
+              onClick={() => {
+                const count = downloadIcsFile(
+                  academicData,
+                  currentUser?.name || "Mahasiswa"
+                );
+                setIcsExportNotice(
+                  count > 0
+                    ? t(
+                        `Berhasil mengekspor ${count} jadwal & tugas ke file .ics.`,
+                        `Exported ${count} schedule & task entries to .ics.`
+                      )
+                    : t(
+                        "Belum ada jadwal atau tugas untuk diekspor.",
+                        "No schedules or tasks to export yet."
+                      )
+                );
+              }}
+              className={listRow}
+            >
+              <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                <Download size={18} className={accent} />
+                {t("Ekspor Kalender (.ics)", "Export Calendar (.ics)")}
+              </span>
+              <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${muted}`}>
+                .ics
+                <ChevronRight size={17} />
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowPrivacyModal(true)}
               className={listRow}
             >
@@ -621,6 +747,11 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               </span>
             </button>
           </div>
+          {icsExportNotice && (
+            <p role="status" className={`mt-2 text-xs font-semibold ${accent}`}>
+              {icsExportNotice}
+            </p>
+          )}
         </section>
 
         {/* Section 3: Bantuan & Informasi */}
@@ -757,8 +888,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               </p>
               <p className={`text-xs ${muted}`}>
                 {t(
-                  "Saranmu sangat membantu pengembangan Jadwalin selanjutnya.",
-                  "Your suggestions help improve future versions of Jadwalin."
+                  `Masukanmu sudah tersimpan (${feedbacks.length} masukan tercatat di perangkat ini).`,
+                  `Your feedback has been saved (${feedbacks.length} feedback item(s) recorded on this device).`
                 )}
               </p>
             </div>
@@ -766,7 +897,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (feedbackText.trim()) setFeedbackSent(true);
+                if (feedbackText.trim()) {
+                  submitFeedback(feedbackText);
+                  setFeedbackSent(true);
+                }
               }}
               className="space-y-3"
             >
@@ -945,7 +1079,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               <Bell size={19} className={accent} />
               {t("Notifikasi", "Notifications")}
             </span>
-            <ChevronRight size={17} className={muted} />
+            <span className="inline-flex items-center gap-2">
+              {hasUnreadNotifs && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-bold text-red-600 dark:text-red-400">
+                  <span className="size-1.5 rounded-full bg-red-500" />
+                  {t("Baru", "New")}
+                </span>
+              )}
+              <ChevronRight size={17} className={muted} />
+            </span>
           </button>
 
           <button type="button" onClick={onOpenWaModal} className={listRow}>

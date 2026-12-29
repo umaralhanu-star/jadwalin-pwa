@@ -10,10 +10,12 @@ import {
   ClassAnnouncement,
   ClassRoom,
   DayName,
+  FeedbackEntry,
   Language,
   ScheduleItem,
   SnowMode,
   StudyGroup,
+  StudyGroupSubtask,
   TaskItem,
   TaskStatus,
   ThemeMode,
@@ -22,10 +24,13 @@ import {
   UserAccount,
   WaReminderLeadTime,
 } from "@/types/jadwalin";
-import { isTaskUrgent } from "@/lib/dateUtils";
+import { getTaskUnreadTriggerIso } from "@/lib/dateUtils";
+import { tr } from "@/lib/i18n";
 import {
   CLASS_REGISTRY_KEY,
   getDefaultClassRegistry,
+  getDefaultGroupRegistry,
+  GROUP_REGISTRY_KEY,
   normalizeClassCode,
   SharedClassRecord,
 } from "@/lib/classCatalog";
@@ -98,9 +103,13 @@ interface AppContextValue {
     newPassword: string
   ) => { ok: boolean; error?: string };
   resetCurrentUserData: () => void;
+  deleteCurrentAccount: () => { ok: boolean; error?: string };
+  feedbacks: FeedbackEntry[];
+  submitFeedback: (message: string) => void;
 
   // Tahap 3 Kelas & Kelompok helpers
   classRegistry: Record<string, SharedClassRecord>;
+  groupRegistry: Record<string, StudyGroup>;
   myClassAnnouncements: ClassAnnouncement[];
   notifsLastReadAt: string | null;
   hasUnreadNotifs: boolean;
@@ -110,6 +119,10 @@ interface AppContextValue {
     error?: string;
     code?: string;
   };
+  updateClassNameAsAdmin: (
+    classCode: string,
+    newName: string
+  ) => { ok: boolean; error?: string };
   joinClassByCode: (rawCode: string) => {
     ok: boolean;
     error?: string;
@@ -122,19 +135,79 @@ interface AppContextValue {
     classCode: string,
     task: Omit<TaskItem, "id" | "status" | "sourceClassCode" | "notes">
   ) => void;
+  updateClassTaskAsAdmin: (
+    classCode: string,
+    taskId: string,
+    patch: {
+      title: string;
+      course: string;
+      deadline: string;
+      description?: string;
+      elenaUrl?: string;
+    }
+  ) => void;
+  deleteClassTaskAsAdmin: (classCode: string, taskId: string) => void;
   addClassScheduleAsAdmin: (
     classCode: string,
     schedule: Omit<ScheduleItem, "id" | "sourceClassCode">
   ) => void;
+  updateClassScheduleAsAdmin: (
+    classCode: string,
+    scheduleId: string,
+    patch: {
+      day: DayName;
+      course: string;
+      startTime: string;
+      endTime: string;
+      room: string;
+      type: ScheduleItem["type"];
+    }
+  ) => void;
+  deleteClassScheduleAsAdmin: (classCode: string, scheduleId: string) => void;
   addClassAnnouncementAsAdmin: (
     classCode: string,
     input: { title: string; message: string; priority: "info" | "penting" }
+  ) => void;
+  updateClassAnnouncementAsAdmin: (
+    classCode: string,
+    announcementId: string,
+    patch: { title: string; message: string; priority: "info" | "penting" }
+  ) => void;
+  deleteClassAnnouncementAsAdmin: (
+    classCode: string,
+    announcementId: string
   ) => void;
   addStudyGroup: (input: {
     name: string;
     course: string;
     memberCount: number;
-  }) => void;
+    code?: string;
+    workspaceUrl?: string;
+    notes?: string;
+  }) => { ok: boolean; error?: string; code?: string; groupId?: string };
+  joinStudyGroupByCode: (rawCode: string) => {
+    ok: boolean;
+    error?: string;
+    groupName?: string;
+    groupId?: string;
+    code?: string;
+  };
+  updateStudyGroup: (
+    groupId: string,
+    patch: {
+      name?: string;
+      course?: string;
+      memberCount?: number;
+      workspaceUrl?: string;
+      notes?: string;
+    }
+  ) => void;
+  addStudyGroupSubtask: (
+    groupId: string,
+    input: { title: string; assignee?: string }
+  ) => void;
+  toggleStudyGroupSubtask: (groupId: string, subtaskId: string) => void;
+  deleteStudyGroupSubtask: (groupId: string, subtaskId: string) => void;
   updateStudyGroupProgress: (groupId: string, progress: number) => void;
   deleteStudyGroup: (groupId: string) => void;
 
@@ -167,6 +240,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [timeFormat, setTimeFormatState] = useState<TimeFormat>("24h");
   const [language, setLanguageState] = useState<Language>("id");
   const [screen, setScreen] = useState<AppScreen>("splash");
+  const [isReplayingSplash, setIsReplayingSplash] = useState(false);
   const [prefilledEmail, setPrefilledEmail] = useState("");
   const [activeTab, setActiveTabState] = useState<BottomTab>("home");
   const tabHistoryRef = useRef<BottomTab[]>(["home"]);
@@ -252,7 +326,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [introSeen, setIntroSeen] = useState(false);
   const [academicData, setAcademicData] = useState<UserAcademicData>(createEmptyAcademicData());
   const [classRegistry, setClassRegistry] = useState<Record<string, SharedClassRecord>>({});
+  const [groupRegistry, setGroupRegistry] = useState<Record<string, StudyGroup>>({});
   const [notifsLastReadAt, setNotifsLastReadAt] = useState<string | null>(null);
+  const [feedbacks, setFeedbacks] = useState<FeedbackEntry[]>([]);
 
   // Hydrate from localStorage on mount
   useEffect(() => {
@@ -277,8 +353,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!storedUsers.some((u) => u.id === DEMO_USER_ID)) {
       storedUsers = [DEMO_USER_ACCOUNT, ...storedUsers];
       safeWriteJSON(STORAGE_KEYS.USERS, storedUsers);
+    } else {
+      let migratedDemoUser = false;
+      storedUsers = storedUsers.map((u) => {
+        if (u.id === DEMO_USER_ID && u.major === "Ilmu Komunikasi") {
+          migratedDemoUser = true;
+          return { ...u, major: "Bisnis Digital", semester: 1 };
+        }
+        return u;
+      });
+      if (migratedDemoUser) {
+        safeWriteJSON(STORAGE_KEYS.USERS, storedUsers);
+      }
     }
     setUsers(storedUsers);
+    setFeedbacks(safeReadJSON<FeedbackEntry[]>(STORAGE_KEYS.FEEDBACKS, []));
 
     // Ensure demo account has seeded academic data if missing
     const demoKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${DEMO_USER_ID}`;
@@ -308,6 +397,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     safeWriteJSON(CLASS_REGISTRY_KEY, mergedRegistry);
     setClassRegistry(mergedRegistry);
 
+    const defaultGroups = getDefaultGroupRegistry();
+    const storedGroups = safeReadJSON<Record<string, StudyGroup>>(
+      GROUP_REGISTRY_KEY,
+      {}
+    );
+    const mergedGroups: Record<string, StudyGroup> = {
+      ...defaultGroups,
+      ...storedGroups,
+    };
+    safeWriteJSON(GROUP_REGISTRY_KEY, mergedGroups);
+    setGroupRegistry(mergedGroups);
+
     const seen = safeReadJSON<boolean>(STORAGE_KEYS.INTRO_SEEN, false);
     setIntroSeen(seen);
 
@@ -320,7 +421,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           `${STORAGE_KEYS.USER_DATA_PREFIX}${found.id}`,
           found.id === DEMO_USER_ID ? createDemoAcademicData() : createEmptyAcademicData()
         );
-        const upgraded = migrateCalendar(data, found.id === DEMO_USER_ID);
+        let upgraded = migrateCalendar(data, found.id === DEMO_USER_ID);
+        if (found.id === DEMO_USER_ID) {
+          const demoById = Object.fromEntries(
+            Object.values(defaultGroups).map((g) => [g.id, g])
+          );
+          if (upgraded.groups.some((g) => demoById[g.id] && !g.code)) {
+            upgraded = {
+              ...upgraded,
+              groups: upgraded.groups.map((g) =>
+                demoById[g.id] && !g.code ? { ...demoById[g.id], ...g, code: demoById[g.id].code, workspaceUrl: g.workspaceUrl || demoById[g.id].workspaceUrl, notes: g.notes || demoById[g.id].notes, subtasks: g.subtasks || demoById[g.id].subtasks, progress: g.subtasks ? g.progress : demoById[g.id].progress } : g
+              ),
+            };
+          }
+        }
         if (data !== upgraded) safeWriteJSON(STORAGE_KEYS.USER_DATA_PREFIX + found.id, upgraded);
         setAcademicData(upgraded);
         const savedReadAt = safeReadJSON<string | null>(
@@ -370,6 +484,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const completeSplash = useCallback(() => {
+    setIsReplayingSplash(false);
     if (currentUser) {
       setScreen("app");
     } else if (!introSeen) {
@@ -380,8 +495,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [currentUser, introSeen]);
 
   const replaySplash = useCallback(() => {
+    setIsReplayingSplash(true);
     setScreen("splash");
   }, []);
+
+  useBackHandler(screen === "splash" && isReplayingSplash, completeSplash, 100);
 
   const activateUserSession = useCallback((user: UserAccount, isNewCleanAccount = false) => {
     setCurrentUser(user);
@@ -427,6 +545,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (task: Omit<TaskItem, "id">) => {
       const newTask: TaskItem = {
         ...task,
+        createdAt: task.createdAt || new Date().toISOString(),
         id: `tsk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       };
       updateAcademicData((prev) => ({
@@ -512,8 +631,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const events=unique(academicData.events,data.events,e=>JSON.stringify([e.title,e.startDate,e.endDate]));
       const schedules=unique(academicData.schedules,data.schedules,s=>JSON.stringify([s.course,s.date,s.day,s.startTime,s.endTime,s.exam,s.from,s.until]));
       const tasks=unique(academicData.tasks,data.tasks,t=>JSON.stringify([t.title,t.deadline,t.course]));
+      const nowIso = new Date().toISOString();
       const createdTasks: TaskItem[] = tasks.map((t, i) => ({
         ...t,
+        createdAt: t.createdAt || nowIso,
         id: `tsk_ics_${stamp}_${i}`,
       }));
       const createdSchedules: ScheduleItem[] = schedules.map((s, i) => ({
@@ -546,6 +667,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       avatarUrl?: string | null;
       waNumber?: string;
       waReminderEnabled?: boolean;
+      waReminderLeadTime?: WaReminderLeadTime;
     }) => {
       if (!currentUser) return;
       const nextAvatar =
@@ -572,16 +694,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const changePassword = useCallback(
     (oldPassword: string, newPassword: string) => {
       if (!currentUser) {
-        return { ok: false, error: "Sesi tidak ditemukan." };
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
       }
       if (newPassword.length < 6) {
-        return { ok: false, error: "Kata sandi baru minimal 6 karakter." };
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Kata sandi baru minimal 6 karakter.",
+            "New password must be at least 6 characters."
+          ),
+        };
       }
       if (
         currentUser.authProvider === "email" &&
         currentUser.passwordHash !== hashPasswordLocal(oldPassword)
       ) {
-        return { ok: false, error: "Kata sandi lama belum sesuai." };
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Kata sandi lama belum sesuai.",
+            "Current password does not match."
+          ),
+        };
       }
       const updated: UserAccount = {
         ...currentUser,
@@ -596,6 +735,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       return { ok: true };
     },
+    [currentUser, language]
+  );
+
+  const submitFeedback = useCallback(
+    (message: string) => {
+      const trimmed = message.trim();
+      if (!trimmed) return;
+      const entry: FeedbackEntry = {
+        id: `fb_${Date.now().toString(36)}`,
+        userId: currentUser?.id || "guest",
+        userName: currentUser?.name || "Mahasiswa",
+        userEmail: currentUser?.email || "-",
+        message: trimmed,
+        createdAt: new Date().toISOString(),
+      };
+      setFeedbacks((prev) => {
+        const next = [entry, ...prev];
+        safeWriteJSON(STORAGE_KEYS.FEEDBACKS, next);
+        return next;
+      });
+    },
     [currentUser]
   );
 
@@ -607,16 +767,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [currentUser]);
 
-  const resetCurrentUserData = useCallback(() => {
-    if (!currentUser) return;
-    const fresh =
-      currentUser.id === DEMO_USER_ID
-        ? createDemoAcademicData()
-        : createEmptyAcademicData();
-    setAcademicData(fresh);
-    safeWriteJSON(`${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`, fresh);
-  }, [currentUser]);
-
   const persistRegistry = useCallback(
     (next: Record<string, SharedClassRecord>) => {
       setClassRegistry(next);
@@ -625,21 +775,185 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const persistGroupRegistry = useCallback(
+    (next: Record<string, StudyGroup>) => {
+      setGroupRegistry(next);
+      safeWriteJSON(GROUP_REGISTRY_KEY, next);
+    },
+    []
+  );
+
+  const resetCurrentUserData = useCallback(() => {
+    if (!currentUser) return;
+    const defaults = getDefaultClassRegistry();
+    const nextRegistry: Record<string, SharedClassRecord> = { ...classRegistry };
+
+    if (currentUser.id === DEMO_USER_ID) {
+      for (const key of Object.keys(nextRegistry)) {
+        if (defaults[key]) {
+          nextRegistry[key] = defaults[key];
+        } else if (
+          nextRegistry[key].adminUserId === DEMO_USER_ID &&
+          nextRegistry[key].memberCount <= 1
+        ) {
+          delete nextRegistry[key];
+        } else if (academicData.classes.some((c) => c.code === key)) {
+          nextRegistry[key] = {
+            ...nextRegistry[key],
+            memberCount: Math.max(0, nextRegistry[key].memberCount - 1),
+          };
+        }
+      }
+      persistGroupRegistry({
+        ...groupRegistry,
+        ...getDefaultGroupRegistry(),
+      });
+    } else {
+      for (const cls of academicData.classes) {
+        const rec = nextRegistry[cls.code];
+        if (!rec) continue;
+        const nextCount = Math.max(0, rec.memberCount - 1);
+        if (!defaults[cls.code] && nextCount === 0) {
+          delete nextRegistry[cls.code];
+        } else {
+          nextRegistry[cls.code] = { ...rec, memberCount: nextCount };
+        }
+      }
+    }
+    persistRegistry(nextRegistry);
+
+    const fresh =
+      currentUser.id === DEMO_USER_ID
+        ? createDemoAcademicData()
+        : createEmptyAcademicData();
+    setAcademicData(fresh);
+    safeWriteJSON(`${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`, fresh);
+
+    setNotifsLastReadAt(null);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(
+        `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${currentUser.id}`
+      );
+      window.localStorage.removeItem(
+        `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`
+      );
+      window.dispatchEvent(new CustomEvent("jadwalin:alin-reset"));
+    }
+  }, [
+    currentUser,
+    classRegistry,
+    groupRegistry,
+    academicData.classes,
+    persistRegistry,
+    persistGroupRegistry,
+  ]);
+
+  const deleteCurrentAccount = useCallback(() => {
+    if (!currentUser) {
+      return {
+        ok: false,
+        error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+      };
+    }
+    if (currentUser.id === DEMO_USER_ID) {
+      return {
+        ok: false,
+        error: tr(
+          language,
+          "Akun Demo Pameran tidak dapat dihapus permanen. Gunakan menu Reset Data.",
+          "The Exhibition Demo Account cannot be permanently deleted. Use Reset Data instead."
+        ),
+      };
+    }
+
+    const defaults = getDefaultClassRegistry();
+    const nextRegistry: Record<string, SharedClassRecord> = { ...classRegistry };
+    for (const cls of academicData.classes) {
+      const rec = nextRegistry[cls.code];
+      if (!rec) continue;
+      const nextCount = Math.max(0, rec.memberCount - 1);
+      if (!defaults[cls.code] && nextCount === 0) {
+        delete nextRegistry[cls.code];
+      } else {
+        nextRegistry[cls.code] = { ...rec, memberCount: nextCount };
+      }
+    }
+    persistRegistry(nextRegistry);
+
+    const defaultGroups = getDefaultGroupRegistry();
+    const nextGroups: Record<string, StudyGroup> = { ...groupRegistry };
+    for (const grp of academicData.groups) {
+      if (!grp.code || !nextGroups[grp.code]) continue;
+      const nextCount = Math.max(0, nextGroups[grp.code].memberCount - 1);
+      if (!defaultGroups[grp.code] && nextCount === 0) {
+        delete nextGroups[grp.code];
+      } else {
+        nextGroups[grp.code] = { ...nextGroups[grp.code], memberCount: nextCount };
+      }
+    }
+    persistGroupRegistry(nextGroups);
+
+    const uid = currentUser.id;
+    const nextUsers = users.filter((u) => u.id !== uid);
+    setUsers(nextUsers);
+    safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
+
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(STORAGE_KEYS.SESSION);
+      window.localStorage.removeItem(`${STORAGE_KEYS.USER_DATA_PREFIX}${uid}`);
+      window.localStorage.removeItem(`${STORAGE_KEYS.NOTIFS_READ_PREFIX}${uid}`);
+      window.localStorage.removeItem(`${STORAGE_KEYS.ALIN_CHAT_PREFIX}${uid}`);
+    }
+
+    setCurrentUser(null);
+    setAcademicData(createEmptyAcademicData());
+    setNotifsLastReadAt(null);
+    setScreen("login");
+    return { ok: true };
+  }, [
+    currentUser,
+    language,
+    users,
+    classRegistry,
+    groupRegistry,
+    academicData.classes,
+    academicData.groups,
+    persistRegistry,
+    persistGroupRegistry,
+  ]);
+
   const createClassRoom = useCallback(
     (input: { name: string; code: string }) => {
-      if (!currentUser) return { ok: false, error: "Harap masuk terlebih dahulu." };
+      if (!currentUser) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Harap masuk terlebih dahulu.",
+            "Please sign in first."
+          ),
+        };
+      }
       const name = input.name.trim();
       const code = normalizeClassCode(input.code);
       if (!name || code.length < 4) {
         return {
           ok: false,
-          error: "Nama kelas wajib diisi dan kode minimal 4 karakter.",
+          error: tr(
+            language,
+            "Nama kelas wajib diisi dan kode minimal 4 karakter.",
+            "Class name is required and code must be at least 4 characters."
+          ),
         };
       }
       if (classRegistry[code]) {
         return {
           ok: false,
-          error: `Kode ${code} sudah dipakai. Pilih kode unik lain ya.`,
+          error: tr(
+            language,
+            `Kode ${code} sudah dipakai. Pilih kode unik lain ya.`,
+            `Code ${code} is already taken. Please pick another unique code.`
+          ),
         };
       }
 
@@ -671,25 +985,93 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true, code };
     },
-    [currentUser, classRegistry, persistRegistry, updateAcademicData]
+    [currentUser, language, classRegistry, persistRegistry, updateAcademicData]
+  );
+
+  const updateClassNameAsAdmin = useCallback(
+    (classCode: string, newName: string) => {
+      const trimmed = newName.trim();
+      if (!trimmed) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Nama kelas tidak boleh kosong.",
+            "Class name cannot be empty."
+          ),
+        };
+      }
+      const record = classRegistry[classCode];
+      if (record) {
+        persistRegistry({
+          ...classRegistry,
+          [classCode]: {
+            ...record,
+            name: trimmed,
+            announcements: (record.announcements || []).map((a) => ({
+              ...a,
+              className: trimmed,
+            })),
+          },
+        });
+      }
+      updateAcademicData((prev) => ({
+        ...prev,
+        classes: prev.classes.map((c) =>
+          c.code === classCode ? { ...c, name: trimmed } : c
+        ),
+      }));
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            classes: memberData.classes.map((c) =>
+              c.code === classCode ? { ...c, name: trimmed } : c
+            ),
+          });
+        }
+      }
+      return { ok: true };
+    },
+    [language, classRegistry, users, currentUser, persistRegistry, updateAcademicData]
   );
 
   const joinClassByCode = useCallback(
     (rawCode: string) => {
-      if (!currentUser) return { ok: false, error: "Harap masuk terlebih dahulu." };
+      if (!currentUser) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Harap masuk terlebih dahulu.",
+            "Please sign in first."
+          ),
+        };
+      }
       const code = normalizeClassCode(rawCode);
       const record = classRegistry[code];
       if (!record) {
         return {
           ok: false,
-          error: `Kode "${code || rawCode}" tidak ditemukan. Coba BISDIG-26A, UIUX-26B, atau STAT-26C.`,
+          error: tr(
+            language,
+            `Kode "${code || rawCode}" tidak ditemukan. Coba BISDIG-26A, UIUX-26B, atau STAT-26C.`,
+            `Code "${code || rawCode}" not found. Try BISDIG-26A, UIUX-26B, or STAT-26C.`
+          ),
         };
       }
 
       if (academicData.classes.some((c) => c.code === code)) {
         return {
           ok: false,
-          error: `Kamu sudah tergabung di kelas ${record.name} (${code}).`,
+          error: tr(
+            language,
+            `Kamu sudah tergabung di kelas ${record.name} (${code}).`,
+            `You have already joined ${record.name} (${code}).`
+          ),
         };
       }
 
@@ -700,10 +1082,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       persistRegistry({ ...classRegistry, [code]: updatedRecord });
 
       const stamp = Date.now().toString(36);
+      const nowIso = new Date().toISOString();
       const newTasks: TaskItem[] = record.tasks.map(({ notes, ...t }, i) => ({
         ...t,
         // Legacy class records stored the shared instructions in notes.
         description: t.description ?? notes,
+        createdAt: t.createdAt || nowIso,
         id: `tsk_cls_${code}_${stamp}_${i}`,
         status: "belum_mulai",
         sourceClassCode: code,
@@ -720,7 +1104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         name: record.name,
         role: record.adminUserId === currentUser.id ? "admin" : "member",
         memberCount: updatedRecord.memberCount,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
       };
 
       updateAcademicData((prev) => ({
@@ -739,11 +1123,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         syncedSchedules: newSchedules.length,
       };
     },
-    [currentUser, classRegistry, academicData.classes, persistRegistry, updateAcademicData]
+    [currentUser, language, classRegistry, academicData.classes, persistRegistry, updateAcademicData]
   );
 
   const leaveClassRoom = useCallback(
     (classCode: string) => {
+      const record = classRegistry[classCode];
+      if (record) {
+        const defaults = getDefaultClassRegistry();
+        const nextCount = Math.max(0, record.memberCount - 1);
+        const nextRegistry = { ...classRegistry };
+        if (!defaults[classCode] && nextCount === 0) {
+          delete nextRegistry[classCode];
+        } else {
+          nextRegistry[classCode] = { ...record, memberCount: nextCount };
+        }
+        persistRegistry(nextRegistry);
+      }
+
       updateAcademicData((prev) => ({
         ...prev,
         classes: prev.classes.filter((c) => c.code !== classCode),
@@ -751,7 +1148,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         schedules: prev.schedules.filter((s) => s.sourceClassCode !== classCode),
       }));
     },
-    [updateAcademicData]
+    [classRegistry, persistRegistry, updateAcademicData]
   );
 
   const addClassTaskAsAdmin = useCallback(
@@ -759,24 +1156,159 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       classCode: string,
       task: Omit<TaskItem, "id" | "status" | "sourceClassCode" | "notes">
     ) => {
+      const nowIso = new Date().toISOString();
+      const sharedSyncId =
+        task.sharedSyncId ||
+        `sync_tsk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       const record = classRegistry[classCode];
       if (record) {
         const nextRecord: SharedClassRecord = {
           ...record,
-          tasks: [{
-            title: task.title, course: task.course, deadline: task.deadline,
-            description: task.description, elenaUrl: task.elenaUrl, sourceClassCode: classCode,
-          }, ...record.tasks],
+          tasks: [
+            {
+              title: task.title,
+              course: task.course,
+              deadline: task.deadline,
+              description: task.description,
+              elenaUrl: task.elenaUrl,
+              sourceClassCode: classCode,
+              sharedSyncId,
+              createdAt: nowIso,
+            },
+            ...record.tasks,
+          ],
         };
         persistRegistry({ ...classRegistry, [classCode]: nextRecord });
       }
+
+      // Sync to other local users on this device who have already joined this class
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          const syncedTask: TaskItem = {
+            ...task,
+            sharedSyncId,
+            createdAt: nowIso,
+            id: `tsk_cls_${classCode}_${Date.now().toString(36)}_${u.id.slice(-4)}`,
+            status: "belum_mulai",
+            sourceClassCode: classCode,
+          };
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            tasks: [syncedTask, ...memberData.tasks],
+          });
+        }
+      }
+
       addTask({
         ...task,
+        sharedSyncId,
+        createdAt: nowIso,
         status: "belum_mulai",
         sourceClassCode: classCode,
       });
     },
-    [classRegistry, persistRegistry, addTask]
+    [classRegistry, users, currentUser, persistRegistry, addTask]
+  );
+
+  const updateClassTaskAsAdmin = useCallback(
+    (
+      classCode: string,
+      taskId: string,
+      patch: {
+        title: string;
+        course: string;
+        deadline: string;
+        description?: string;
+        elenaUrl?: string;
+      }
+    ) => {
+      const target = academicData.tasks.find((t) => t.id === taskId);
+      if (!target) return;
+      const matchesShared = (item: Pick<TaskItem, "sharedSyncId" | "title" | "course" | "sourceClassCode">) =>
+        item.sourceClassCode === classCode &&
+        (target.sharedSyncId && item.sharedSyncId
+          ? item.sharedSyncId === target.sharedSyncId
+          : item.title === target.title && item.course === target.course);
+
+      const record = classRegistry[classCode];
+      if (record) {
+        persistRegistry({
+          ...classRegistry,
+          [classCode]: {
+            ...record,
+            tasks: record.tasks.map((t) =>
+              matchesShared(t) ? { ...t, ...patch } : t
+            ),
+          },
+        });
+      }
+
+      updateAcademicData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId ? { ...t, ...patch } : t
+        ),
+      }));
+
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            tasks: memberData.tasks.map((t) =>
+              matchesShared(t) ? { ...t, ...patch } : t
+            ),
+          });
+        }
+      }
+    },
+    [academicData.tasks, classRegistry, users, currentUser, persistRegistry, updateAcademicData]
+  );
+
+  const deleteClassTaskAsAdmin = useCallback(
+    (classCode: string, taskId: string) => {
+      const target = academicData.tasks.find((t) => t.id === taskId);
+      if (!target) return;
+      const matchesShared = (item: Pick<TaskItem, "sharedSyncId" | "title" | "course" | "sourceClassCode">) =>
+        item.sourceClassCode === classCode &&
+        (target.sharedSyncId && item.sharedSyncId
+          ? item.sharedSyncId === target.sharedSyncId
+          : item.title === target.title && item.course === target.course);
+
+      const record = classRegistry[classCode];
+      if (record) {
+        persistRegistry({
+          ...classRegistry,
+          [classCode]: {
+            ...record,
+            tasks: record.tasks.filter((t) => !matchesShared(t)),
+          },
+        });
+      }
+
+      updateAcademicData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      }));
+
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            tasks: memberData.tasks.filter((t) => !matchesShared(t)),
+          });
+        }
+      }
+    },
+    [academicData.tasks, classRegistry, users, currentUser, persistRegistry, updateAcademicData]
   );
 
   const addClassScheduleAsAdmin = useCallback(
@@ -784,23 +1316,170 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       classCode: string,
       schedule: Omit<ScheduleItem, "id" | "sourceClassCode">
     ) => {
+      const sharedSyncId =
+        schedule.sharedSyncId ||
+        `sync_sch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       const record = classRegistry[classCode];
       if (record) {
         const nextRecord: SharedClassRecord = {
           ...record,
           schedules: [
             ...record.schedules,
-            { ...schedule, sourceClassCode: classCode },
+            { ...schedule, sharedSyncId, sourceClassCode: classCode },
           ],
         };
         persistRegistry({ ...classRegistry, [classCode]: nextRecord });
       }
+
+      // Sync to other local users on this device who have already joined this class
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          const syncedSchedule: ScheduleItem = {
+            ...schedule,
+            sharedSyncId,
+            id: `sch_cls_${classCode}_${Date.now().toString(36)}_${u.id.slice(-4)}`,
+            sourceClassCode: classCode,
+          };
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            schedules: [...memberData.schedules, syncedSchedule].sort((a, b) =>
+              a.startTime.localeCompare(b.startTime)
+            ),
+          });
+        }
+      }
+
       addSchedule({
         ...schedule,
+        sharedSyncId,
         sourceClassCode: classCode,
       });
     },
-    [classRegistry, persistRegistry, addSchedule]
+    [classRegistry, users, currentUser, persistRegistry, addSchedule]
+  );
+
+  const updateClassScheduleAsAdmin = useCallback(
+    (
+      classCode: string,
+      scheduleId: string,
+      patch: {
+        day: DayName;
+        course: string;
+        startTime: string;
+        endTime: string;
+        room: string;
+        type: ScheduleItem["type"];
+      }
+    ) => {
+      const target = academicData.schedules.find((s) => s.id === scheduleId);
+      if (!target) return;
+      const matchesShared = (
+        item: Pick<ScheduleItem, "sharedSyncId" | "course" | "day" | "startTime" | "sourceClassCode">
+      ) =>
+        item.sourceClassCode === classCode &&
+        (target.sharedSyncId && item.sharedSyncId
+          ? item.sharedSyncId === target.sharedSyncId
+          : item.course === target.course &&
+            item.day === target.day &&
+            item.startTime === target.startTime);
+
+      const record = classRegistry[classCode];
+      if (record) {
+        persistRegistry({
+          ...classRegistry,
+          [classCode]: {
+            ...record,
+            schedules: record.schedules.map((s) =>
+              matchesShared(s) ? { ...s, ...patch } : s
+            ),
+          },
+        });
+      }
+
+      updateAcademicData((prev) => ({
+        ...prev,
+        schedules: prev.schedules
+          .map((s) => (s.id === scheduleId ? { ...s, ...patch } : s))
+          .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+      }));
+
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            schedules: memberData.schedules
+              .map((s) => (matchesShared(s) ? { ...s, ...patch } : s))
+              .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+          });
+        }
+      }
+    },
+    [
+      academicData.schedules,
+      classRegistry,
+      users,
+      currentUser,
+      persistRegistry,
+      updateAcademicData,
+    ]
+  );
+
+  const deleteClassScheduleAsAdmin = useCallback(
+    (classCode: string, scheduleId: string) => {
+      const target = academicData.schedules.find((s) => s.id === scheduleId);
+      if (!target) return;
+      const matchesShared = (
+        item: Pick<ScheduleItem, "sharedSyncId" | "course" | "day" | "startTime" | "sourceClassCode">
+      ) =>
+        item.sourceClassCode === classCode &&
+        (target.sharedSyncId && item.sharedSyncId
+          ? item.sharedSyncId === target.sharedSyncId
+          : item.course === target.course &&
+            item.day === target.day &&
+            item.startTime === target.startTime);
+
+      const record = classRegistry[classCode];
+      if (record) {
+        persistRegistry({
+          ...classRegistry,
+          [classCode]: {
+            ...record,
+            schedules: record.schedules.filter((s) => !matchesShared(s)),
+          },
+        });
+      }
+
+      updateAcademicData((prev) => ({
+        ...prev,
+        schedules: prev.schedules.filter((s) => s.id !== scheduleId),
+      }));
+
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (memberData?.classes?.some((c) => c.code === classCode)) {
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            schedules: memberData.schedules.filter((s) => !matchesShared(s)),
+          });
+        }
+      }
+    },
+    [
+      academicData.schedules,
+      classRegistry,
+      users,
+      currentUser,
+      persistRegistry,
+      updateAcademicData,
+    ]
   );
 
   const addClassAnnouncementAsAdmin = useCallback(
@@ -829,6 +1508,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [classRegistry, currentUser, persistRegistry]
   );
 
+  const updateClassAnnouncementAsAdmin = useCallback(
+    (
+      classCode: string,
+      announcementId: string,
+      patch: { title: string; message: string; priority: "info" | "penting" }
+    ) => {
+      const record = classRegistry[classCode];
+      if (!record) return;
+      const nextRecord: SharedClassRecord = {
+        ...record,
+        announcements: (record.announcements || []).map((a) =>
+          a.id === announcementId
+            ? {
+                ...a,
+                title: patch.title.trim(),
+                message: patch.message.trim(),
+                priority: patch.priority,
+              }
+            : a
+        ),
+      };
+      persistRegistry({ ...classRegistry, [classCode]: nextRecord });
+    },
+    [classRegistry, persistRegistry]
+  );
+
+  const deleteClassAnnouncementAsAdmin = useCallback(
+    (classCode: string, announcementId: string) => {
+      const record = classRegistry[classCode];
+      if (!record) return;
+      const nextRecord: SharedClassRecord = {
+        ...record,
+        announcements: (record.announcements || []).filter(
+          (a) => a.id !== announcementId
+        ),
+      };
+      persistRegistry({ ...classRegistry, [classCode]: nextRecord });
+    },
+    [classRegistry, persistRegistry]
+  );
+
   const myClassAnnouncements: ClassAnnouncement[] = academicData.classes
     .flatMap((c) => classRegistry[c.code]?.announcements || [])
     .sort(
@@ -837,62 +1557,387 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
 
   const hasUnreadNotifs = (() => {
-    const hasNewAnnouncement = myClassAnnouncements.some(
-      (ann) =>
-        !notifsLastReadAt ||
-        new Date(ann.createdAt).getTime() > new Date(notifsLastReadAt).getTime()
+    const lastReadMs = notifsLastReadAt ? Date.parse(notifsLastReadAt) : 0;
+    const isAfterLastRead = (iso: string) =>
+      !notifsLastReadAt || Date.parse(iso) > lastReadMs;
+
+    const hasNewAnnouncement = myClassAnnouncements.some((ann) =>
+      isAfterLastRead(ann.createdAt)
     );
     if (hasNewAnnouncement) return true;
-    const hasUrgentTask = academicData.tasks.some(isTaskUrgent);
-    const today=localDate();
-    const horizon=shift(today,7);
-    const unread=(key:string)=>key>=today && key<=horizon && (!notifsLastReadAt ||
-      Date.parse(reminderDate(key,today))>Date.parse(notifsLastReadAt));
-    return (!notifsLastReadAt && hasUrgentTask) || academicData.schedules.some(s=>s.exam && s.date && unread(s.date)) ||
-      academicData.events.some(e=>unread(e.startDate));
+
+    const now = new Date();
+    const hasUnreadUrgentTask = academicData.tasks.some((t) => {
+      const triggerIso = getTaskUnreadTriggerIso(t, now);
+      return Boolean(triggerIso && isAfterLastRead(triggerIso));
+    });
+    if (hasUnreadUrgentTask) return true;
+
+    const today = localDate(now);
+    const horizon = shift(today, 7);
+    const hasUnreadExam = academicData.schedules.some(
+      (s) =>
+        Boolean(
+          s.exam &&
+            s.date &&
+            s.date >= today &&
+            s.date <= horizon &&
+            isAfterLastRead(reminderDate(s.date, today))
+        )
+    );
+    if (hasUnreadExam) return true;
+
+    return academicData.events.some(
+      (e) =>
+        e.endDate >= today &&
+        e.startDate <= horizon &&
+        isAfterLastRead(reminderDate(e.startDate, today))
+    );
   })();
 
+  const computeProgressFromSubtasks = (
+    subtasks: StudyGroupSubtask[] | undefined,
+    fallback: number
+  ) => {
+    if (!subtasks || subtasks.length === 0) return fallback;
+    const doneCount = subtasks.filter((s) => s.done).length;
+    return Math.round((doneCount / subtasks.length) * 100);
+  };
+
+  const syncSharedGroup = useCallback(
+    (updatedGroup: StudyGroup) => {
+      if (updatedGroup.code) {
+        persistGroupRegistry({
+          ...groupRegistry,
+          [updatedGroup.code]: updatedGroup,
+        });
+      }
+      for (const u of users) {
+        if (u.id === currentUser?.id) continue;
+        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
+        const memberData = safeReadJSON<UserAcademicData | null>(memberKey, null);
+        if (
+          memberData?.groups?.some(
+            (g) =>
+              g.id === updatedGroup.id ||
+              (Boolean(updatedGroup.code) && g.code === updatedGroup.code)
+          )
+        ) {
+          safeWriteJSON(memberKey, {
+            ...memberData,
+            groups: memberData.groups.map((g) =>
+              g.id === updatedGroup.id ||
+              (Boolean(updatedGroup.code) && g.code === updatedGroup.code)
+                ? { ...updatedGroup, id: g.id }
+                : g
+            ),
+          });
+        }
+      }
+    },
+    [groupRegistry, users, currentUser, persistGroupRegistry]
+  );
+
   const addStudyGroup = useCallback(
-    (input: { name: string; course: string; memberCount: number }) => {
+    (input: {
+      name: string;
+      course: string;
+      memberCount: number;
+      code?: string;
+      workspaceUrl?: string;
+      notes?: string;
+    }) => {
+      const name = input.name.trim();
+      const course = input.course.trim();
+      if (!name || !course) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Nama kelompok dan mata kuliah wajib diisi.",
+            "Group name and course are required."
+          ),
+        };
+      }
+
+      let code = input.code ? normalizeClassCode(input.code) : "";
+      if (code && code.length < 4) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Kode kelompok minimal 4 karakter.",
+            "Group code must be at least 4 characters."
+          ),
+        };
+      }
+      if (!code) {
+        const prefix =
+          course
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .slice(0, 4) || "TIM";
+        const suffix = Math.floor(10 + Math.random() * 90);
+        code = `GRP-${prefix}${suffix}`;
+        while (groupRegistry[code]) {
+          code = `GRP-${prefix}${Math.floor(10 + Math.random() * 90)}`;
+        }
+      } else if (groupRegistry[code]) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            `Kode kelompok ${code} sudah dipakai. Pilih kode lain ya.`,
+            `Group code ${code} is already taken. Please pick another code.`
+          ),
+        };
+      }
+
       const initial = (currentUser?.name || "Z").charAt(0).toUpperCase();
       const newGroup: StudyGroup = {
         id: `grp_${Date.now().toString(36)}`,
-        name: input.name.trim(),
-        course: input.course.trim(),
+        code,
+        name,
+        course,
         memberCount: Math.max(2, input.memberCount),
         memberInitials: [initial, "N", "A"],
         progress: 0,
+        workspaceUrl: input.workspaceUrl?.trim() || undefined,
+        notes: input.notes?.trim() || undefined,
+        subtasks: [],
       };
+      persistGroupRegistry({ ...groupRegistry, [code]: newGroup });
       updateAcademicData((prev) => ({
         ...prev,
         groups: [newGroup, ...prev.groups],
       }));
+      return { ok: true, code, groupId: newGroup.id };
     },
-    [currentUser, updateAcademicData]
+    [currentUser, language, groupRegistry, persistGroupRegistry, updateAcademicData]
+  );
+
+  const joinStudyGroupByCode = useCallback(
+    (rawCode: string) => {
+      if (!currentUser) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Harap masuk terlebih dahulu.",
+            "Please sign in first."
+          ),
+        };
+      }
+      const code = normalizeClassCode(rawCode);
+      const record = groupRegistry[code];
+      if (!record) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            `Kode kelompok "${code || rawCode}" tidak ditemukan. Coba GRP-BMC4, GRP-MVP1, atau GRP-STAT2.`,
+            `Group code "${code || rawCode}" not found. Try GRP-BMC4, GRP-MVP1, or GRP-STAT2.`
+          ),
+        };
+      }
+      if (
+        academicData.groups.some(
+          (g) => g.code === code || g.id === record.id
+        )
+      ) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            `Kamu sudah tergabung di ${record.name} (${code}).`,
+            `You have already joined ${record.name} (${code}).`
+          ),
+        };
+      }
+
+      const joined: StudyGroup = {
+        ...record,
+        id: `grp_join_${Date.now().toString(36)}`,
+        code,
+        memberCount: record.memberCount + 1,
+      };
+      syncSharedGroup(joined);
+      updateAcademicData((prev) => ({
+        ...prev,
+        groups: [joined, ...prev.groups],
+      }));
+      return {
+        ok: true,
+        groupName: joined.name,
+        groupId: joined.id,
+        code,
+      };
+    },
+    [currentUser, language, groupRegistry, academicData.groups, syncSharedGroup, updateAcademicData]
+  );
+
+  const updateStudyGroup = useCallback(
+    (
+      groupId: string,
+      patch: {
+        name?: string;
+        course?: string;
+        memberCount?: number;
+        workspaceUrl?: string;
+        notes?: string;
+      }
+    ) => {
+      let synced: StudyGroup | null = null;
+      updateAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const next: StudyGroup = {
+            ...g,
+            name: patch.name !== undefined ? patch.name.trim() || g.name : g.name,
+            course:
+              patch.course !== undefined
+                ? patch.course.trim() || g.course
+                : g.course,
+            memberCount:
+              patch.memberCount !== undefined
+                ? Math.max(2, patch.memberCount)
+                : g.memberCount,
+            workspaceUrl:
+              patch.workspaceUrl !== undefined
+                ? patch.workspaceUrl.trim() || undefined
+                : g.workspaceUrl,
+            notes:
+              patch.notes !== undefined
+                ? patch.notes.trim() || undefined
+                : g.notes,
+          };
+          synced = next;
+          return next;
+        }),
+      }));
+      if (synced) syncSharedGroup(synced);
+    },
+    [updateAcademicData, syncSharedGroup]
+  );
+
+  const addStudyGroupSubtask = useCallback(
+    (groupId: string, input: { title: string; assignee?: string }) => {
+      const title = input.title.trim();
+      if (!title) return;
+      let synced: StudyGroup | null = null;
+      const newSubtask: StudyGroupSubtask = {
+        id: `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        title,
+        assignee: input.assignee?.trim() || undefined,
+        done: false,
+      };
+      updateAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const subtasks = [...(g.subtasks || []), newSubtask];
+          const next: StudyGroup = {
+            ...g,
+            subtasks,
+            progress: computeProgressFromSubtasks(subtasks, g.progress),
+          };
+          synced = next;
+          return next;
+        }),
+      }));
+      if (synced) syncSharedGroup(synced);
+    },
+    [updateAcademicData, syncSharedGroup]
+  );
+
+  const toggleStudyGroupSubtask = useCallback(
+    (groupId: string, subtaskId: string) => {
+      let synced: StudyGroup | null = null;
+      updateAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const subtasks = (g.subtasks || []).map((s) =>
+            s.id === subtaskId ? { ...s, done: !s.done } : s
+          );
+          const next: StudyGroup = {
+            ...g,
+            subtasks,
+            progress: computeProgressFromSubtasks(subtasks, g.progress),
+          };
+          synced = next;
+          return next;
+        }),
+      }));
+      if (synced) syncSharedGroup(synced);
+    },
+    [updateAcademicData, syncSharedGroup]
+  );
+
+  const deleteStudyGroupSubtask = useCallback(
+    (groupId: string, subtaskId: string) => {
+      let synced: StudyGroup | null = null;
+      updateAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const subtasks = (g.subtasks || []).filter((s) => s.id !== subtaskId);
+          const next: StudyGroup = {
+            ...g,
+            subtasks,
+            progress: computeProgressFromSubtasks(subtasks, g.progress),
+          };
+          synced = next;
+          return next;
+        }),
+      }));
+      if (synced) syncSharedGroup(synced);
+    },
+    [updateAcademicData, syncSharedGroup]
   );
 
   const updateStudyGroupProgress = useCallback(
     (groupId: string, progress: number) => {
+      let synced: StudyGroup | null = null;
       updateAcademicData((prev) => ({
         ...prev,
-        groups: prev.groups.map((g) =>
-          g.id === groupId
-            ? { ...g, progress: Math.max(0, Math.min(100, progress)) }
-            : g
-        ),
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const next: StudyGroup = {
+            ...g,
+            progress: Math.max(0, Math.min(100, progress)),
+          };
+          synced = next;
+          return next;
+        }),
       }));
+      if (synced) syncSharedGroup(synced);
     },
-    [updateAcademicData]
+    [updateAcademicData, syncSharedGroup]
   );
 
   const deleteStudyGroup = useCallback(
     (groupId: string) => {
+      const target = academicData.groups.find((g) => g.id === groupId);
+      if (target?.code && groupRegistry[target.code]) {
+        const defaultGroups = getDefaultGroupRegistry();
+        const rec = groupRegistry[target.code];
+        const nextCount = Math.max(0, rec.memberCount - 1);
+        const nextGroups = { ...groupRegistry };
+        if (!defaultGroups[target.code] && nextCount === 0) {
+          delete nextGroups[target.code];
+        } else {
+          nextGroups[target.code] = { ...rec, memberCount: nextCount };
+        }
+        persistGroupRegistry(nextGroups);
+      }
       updateAcademicData((prev) => ({
         ...prev,
         groups: prev.groups.filter((g) => g.id !== groupId),
       }));
     },
-    [updateAcademicData]
+    [academicData.groups, groupRegistry, persistGroupRegistry, updateAcademicData]
   );
 
   const checkEmailExists = useCallback(
@@ -907,7 +1952,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (email: string, password: string): AuthResult => {
       const normalized = normalizeEmail(email);
       if (!normalized || !password) {
-        return { ok: false, code: "INVALID_INPUT", error: "Email dan kata sandi wajib diisi." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Email dan kata sandi wajib diisi.",
+            "Email and password are required."
+          ),
+        };
       }
 
       const found = users.find(
@@ -920,7 +1973,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           code: "EMAIL_NOT_FOUND",
-          error: "Email belum terdaftar di perangkat ini. Yuk buat akun baru dulu!",
+          error: tr(
+            language,
+            "Email belum terdaftar di perangkat ini. Yuk buat akun baru dulu!",
+            "This email isn't registered on this device yet. Let's create a new account!"
+          ),
         };
       }
 
@@ -928,14 +1985,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           code: "WRONG_PASSWORD",
-          error: "Kata sandi belum sesuai. Coba periksa kembali ya.",
+          error: tr(
+            language,
+            "Kata sandi belum sesuai. Coba periksa kembali ya.",
+            "Incorrect password. Please check and try again."
+          ),
         };
       }
 
       activateUserSession(found, false);
       return { ok: true };
     },
-    [users, activateUserSession]
+    [users, language, activateUserSession]
   );
 
   const registerWithEmail = useCallback(
@@ -949,13 +2010,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const name = input.name.trim();
       const normalized = normalizeEmail(input.email);
       if (!name || !normalized || !input.password) {
-        return { ok: false, code: "INVALID_INPUT", error: "Lengkapi nama, email, dan kata sandi." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Lengkapi nama, email, dan kata sandi.",
+            "Please fill in your name, email, and password."
+          ),
+        };
       }
       if (!normalized.includes("@") || !normalized.includes(".")) {
-        return { ok: false, code: "INVALID_INPUT", error: "Format email belum valid." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Format email belum valid.",
+            "Please enter a valid email address."
+          ),
+        };
       }
       if (input.password.length < 6) {
-        return { ok: false, code: "INVALID_INPUT", error: "Kata sandi minimal 6 karakter." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Kata sandi minimal 6 karakter.",
+            "Password must be at least 6 characters."
+          ),
+        };
       }
 
       const exists = users.some((u) => normalizeEmail(u.email) === normalized);
@@ -963,7 +2048,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           code: "EMAIL_EXISTS",
-          error: "Email ini sudah terdaftar. Yuk langsung masuk ke akunmu!",
+          error: tr(
+            language,
+            "Email ini sudah terdaftar. Yuk langsung masuk ke akunmu!",
+            "This email is already registered. Let's sign in to your account!"
+          ),
         };
       }
 
@@ -988,21 +2077,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activateUserSession(newUser, true);
       return { ok: true };
     },
-    [users, markIntroSeen, activateUserSession]
+    [users, language, markIntroSeen, activateUserSession]
   );
 
   const resetLocalPassword = useCallback(
     (email: string, newPassword: string): AuthResult => {
       const normalized = normalizeEmail(email);
       if (newPassword.length < 6) {
-        return { ok: false, code: "INVALID_INPUT", error: "Kata sandi baru minimal 6 karakter." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Kata sandi baru minimal 6 karakter.",
+            "New password must be at least 6 characters."
+          ),
+        };
       }
       const idx = users.findIndex((u) => normalizeEmail(u.email) === normalized);
       if (idx === -1) {
         return {
           ok: false,
           code: "EMAIL_NOT_FOUND",
-          error: "Email tidak ditemukan di perangkat ini.",
+          error: tr(
+            language,
+            "Email tidak ditemukan di perangkat ini.",
+            "Email not found on this device."
+          ),
         };
       }
 
@@ -1015,7 +2116,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
       return { ok: true };
     },
-    [users]
+    [users, language]
   );
 
   const loginWithGoogleSim = useCallback(
@@ -1030,7 +2131,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const normalized = normalizeEmail(input.email);
       const name = input.name.trim();
       if (!name || !normalized.includes("@")) {
-        return { ok: false, code: "INVALID_INPUT", error: "Masukkan nama dan email Google yang valid." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Masukkan nama dan email Google yang valid.",
+            "Please enter a valid name and Google email."
+          ),
+        };
       }
 
       const existing = users.find((u) => normalizeEmail(u.email) === normalized);
@@ -1059,7 +2168,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activateUserSession(newUser, true);
       return { ok: true };
     },
-    [users, markIntroSeen, activateUserSession]
+    [users, language, markIntroSeen, activateUserSession]
   );
 
   const loginWithWhatsAppSim = useCallback(
@@ -1067,7 +2176,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const name = input.name.trim();
       const cleanedWa = input.waNumber.replace(/[^0-9+]/g, "");
       if (!name || cleanedWa.length < 9) {
-        return { ok: false, code: "INVALID_INPUT", error: "Masukkan nama dan nomor WhatsApp yang valid." };
+        return {
+          ok: false,
+          code: "INVALID_INPUT",
+          error: tr(
+            language,
+            "Masukkan nama dan nomor WhatsApp yang valid.",
+            "Please enter a valid name and WhatsApp number."
+          ),
+        };
       }
 
       const existing = users.find((u) => u.waNumber === cleanedWa);
@@ -1098,7 +2215,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activateUserSession(newUser, true);
       return { ok: true };
     },
-    [users, markIntroSeen, activateUserSession]
+    [users, language, markIntroSeen, activateUserSession]
   );
 
   const logout = useCallback(() => {
@@ -1144,18 +2261,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateCurrentUserProfile,
         changePassword,
         resetCurrentUserData,
+        deleteCurrentAccount,
+        feedbacks,
+        submitFeedback,
         classRegistry,
+        groupRegistry,
         myClassAnnouncements,
         notifsLastReadAt,
         hasUnreadNotifs,
         markAllNotifsRead,
         createClassRoom,
+        updateClassNameAsAdmin,
         joinClassByCode,
         leaveClassRoom,
         addClassTaskAsAdmin,
+        updateClassTaskAsAdmin,
+        deleteClassTaskAsAdmin,
         addClassScheduleAsAdmin,
+        updateClassScheduleAsAdmin,
+        deleteClassScheduleAsAdmin,
         addClassAnnouncementAsAdmin,
+        updateClassAnnouncementAsAdmin,
+        deleteClassAnnouncementAsAdmin,
         addStudyGroup,
+        joinStudyGroupByCode,
+        updateStudyGroup,
+        addStudyGroupSubtask,
+        toggleStudyGroupSubtask,
+        deleteStudyGroupSubtask,
         updateStudyGroupProgress,
         deleteStudyGroup,
         introSeen,

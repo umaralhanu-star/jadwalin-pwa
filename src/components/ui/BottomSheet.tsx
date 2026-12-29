@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useBackHandler } from "@/lib/backNavigation";
@@ -23,6 +23,15 @@ export function BottomSheet({
 }: BottomSheetProps) {
   useBackHandler(open, onClose, 100);
   const { language } = useApp();
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
 
   return (
     <AnimatePresence>

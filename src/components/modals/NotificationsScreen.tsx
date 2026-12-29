@@ -5,7 +5,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Bell, Calendar, CheckCheck, ChevronLeft, Clock, Megaphone } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
-import { formatClockTime, formatDeadlineRelative } from "@/lib/dateUtils";
+import {
+  formatClockTime,
+  formatDeadlineRelative,
+  getTaskUnreadTriggerIso,
+} from "@/lib/dateUtils";
 import {
   type ScheduleView,
   reminderDate,
@@ -22,6 +26,7 @@ import { Language } from "@/types/jadwalin";
 interface NotificationsScreenProps {
   onSchedule: (view: ScheduleView, date: string) => void;
   onOpenTask: (id: string) => void;
+  onOpenClass?: (classCode: string) => void;
   open: boolean;
   onClose: () => void;
 }
@@ -31,6 +36,7 @@ type NotifCategory = "all" | "deadline" | "jadwal" | "kelas";
 interface NotifItem {
   id: string;
   taskId?: string;
+  classCode?: string;
   schedule?: { view: ScheduleView; date: string };
   category: "deadline" | "jadwal" | "kelas";
   title: string;
@@ -51,7 +57,13 @@ function formatTimeAgo(iso: string, lang: Language): string {
   return lang === "en" ? `${days}d ago` : `${days} hari lalu`;
 }
 
-export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: NotificationsScreenProps) {
+export function NotificationsScreen({
+  open,
+  onOpenTask,
+  onOpenClass,
+  onSchedule,
+  onClose,
+}: NotificationsScreenProps) {
   useBackHandler(open, onClose, 100);
   const {
     academicData,
@@ -73,6 +85,7 @@ export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: N
     for (const ann of myClassAnnouncements) {
       list.push({
         id: ann.id,
+        classCode: ann.classCode,
         category: "kelas",
         title: ann.title,
         subtitle: ann.message,
@@ -84,11 +97,13 @@ export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: N
     }
 
     // 2. Upcoming / Urgent Deadlines
+    const now = new Date();
     const activeTasks = academicData.tasks
       .filter((t) => t.status !== "selesai")
       .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
     for (const t of activeTasks) {
       const dl = formatDeadlineRelative(t.deadline, timeFormat, language);
+      const triggerIso = getTaskUnreadTriggerIso(t, now);
       list.push({
         id: `dl_${t.id}`,
         taskId: t.id,
@@ -100,6 +115,7 @@ export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: N
           : tr(language, "Pengingat Tugas", "Task Reminder"),
         badge: dl.label,
         urgent: dl.isUrgent,
+        createdAt: triggerIso || undefined,
       });
     }
 
@@ -126,7 +142,7 @@ export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: N
     }
 
     for (const e of academicData.events
-      .filter((e) => e.startDate >= todayName && e.startDate <= horizon)
+      .filter((e) => e.endDate >= todayName && e.startDate <= horizon)
       .sort(byStart)) {
       list.push({
         id: e.id,
@@ -239,20 +255,27 @@ export function NotificationsScreen({ open, onOpenTask, onSchedule, onClose }: N
               </div>
             ) : (
               filtered.map((item) => {
-                const isUnread =
-                  !notifsLastReadAt ||
-                  (item.createdAt && new Date(item.createdAt) > new Date(notifsLastReadAt));
+                const isUnread = Boolean(
+                  item.createdAt &&
+                    (!notifsLastReadAt ||
+                      new Date(item.createdAt) > new Date(notifsLastReadAt))
+                );
 
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => {
-                      if (item.taskId) onOpenTask(item.taskId);
-                      else if (item.schedule) {
-                        onClose();
+                      onClose();
+                      if (item.taskId) {
+                        onOpenTask(item.taskId);
+                      } else if (item.schedule) {
                         onSchedule(item.schedule.view, item.schedule.date);
-                      } else handleTapItem(item.category);
+                      } else if (item.classCode && onOpenClass) {
+                        onOpenClass(item.classCode);
+                      } else {
+                        handleTapItem(item.category);
+                      }
                     }}
                     className="w-full text-left rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 p-3.5 flex items-start gap-3 transition-colors cursor-pointer"
                   >

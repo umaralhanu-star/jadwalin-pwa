@@ -9,7 +9,6 @@ import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
 import {
   agendaId,
   clashes,
-  daily,
   dayName,
   displayDate,
   localDate,
@@ -47,17 +46,17 @@ export function Timeline({
   now: Date;
   onOpen: (o: Occurrence) => void;
 }) {
-  const { language, timeFormat, academicData } = useApp();
+  const { language, timeFormat } = useApp();
   const time = now.toTimeString().slice(0, 5);
   const today = localDate(now) === date;
-  const next = today && daily(academicData, date).visible.find((s) => s.startTime > time);
+  const nextId = today ? items.find((s) => s.startTime > time)?.id : undefined;
   return (
     <div>
       {items.map((s, i) => {
         const running = today && s.startTime <= time && s.endTime > time;
         const label = running
           ? tr(language, "Berlangsung", "In progress")
-          : next === s
+          : nextId === s.id
             ? tr(language, "Berikutnya", "Up next")
             : "";
         return (
@@ -138,7 +137,7 @@ function Dialog({
       }}
       className="m-auto max-h-[88dvh] w-[calc(100%-2rem)] max-w-[400px] overflow-y-auto overscroll-contain rounded-3xl bg-white text-sm text-slate-900 shadow-xl backdrop:bg-black/50 dark:bg-zinc-900 dark:text-white"
     >
-      <div className="space-y-4 p-5 [overflow-wrap:anywhere] [&_label]:block [&_label]:min-w-0 [&_label]:text-[13px] [&_input:not([type=checkbox]),&_select,&_textarea]:mt-1 [&_input:not([type=checkbox]),&_select,&_textarea]:min-h-11 [&_input:not([type=checkbox]),&_select,&_textarea]:w-full [&_input:not([type=checkbox]),&_select,&_textarea]:min-w-0 [&_input:not([type=checkbox]),&_select,&_textarea]:rounded-xl [&_input:not([type=checkbox]),&_select,&_textarea]:bg-slate-100 [&_input:not([type=checkbox]),&_select,&_textarea]:px-2 dark:[&_input:not([type=checkbox]),&_select,&_textarea]:bg-zinc-800">
+      <div className="space-y-4 p-5 [overflow-wrap:anywhere] [&_label]:block [&_label]:min-w-0 [&_label]:text-[13px] [&_label]:font-semibold [&_input:not([type=checkbox]),&_select,&_textarea]:mt-1.5 [&_input:not([type=checkbox]),&_select,&_textarea]:min-h-11 [&_input:not([type=checkbox]),&_select,&_textarea]:w-full [&_input:not([type=checkbox]),&_select,&_textarea]:min-w-0 [&_input:not([type=checkbox]),&_select,&_textarea]:rounded-xl [&_input:not([type=checkbox]),&_select,&_textarea]:bg-slate-100 [&_input:not([type=checkbox]),&_select]:px-3.5 [&_textarea]:px-3.5 [&_textarea]:py-2.5 [&_input:not([type=checkbox]),&_select,&_textarea]:font-normal dark:[&_input:not([type=checkbox]),&_select,&_textarea]:bg-zinc-800">
         <div className="flex items-start justify-between gap-2">
           <h2 className="pt-1 text-lg font-bold tracking-tight">{title}</h2>
           <button
@@ -291,15 +290,13 @@ export function ScheduleDialog({
               {formatClockTime(item.startTime, timeFormat)} – {formatClockTime(item.endTime, timeFormat)} ·{" "}
               {duration(item, language)}
             </p>
-            <p>
-              {item.room}
-              {item.lecturer && (
-                <>
-                  <br />
-                  {item.lecturer}
-                </>
-              )}
-            </p>
+            {(item.room || item.lecturer) && (
+              <p>
+                {item.room}
+                {item.room && item.lecturer && <br />}
+                {item.lecturer}
+              </p>
+            )}
             {item.notes && <p className="whitespace-pre-wrap">{item.notes}</p>}
             {item.link && /^https?:\/\//i.test(item.link) && (
               <a href={item.link} target="_blank" rel="noreferrer" className={accent + " underline"}>
@@ -340,7 +337,13 @@ export function ScheduleDialog({
                 onChange={(e) => patch({ course: e.target.value })}
               />
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div
+              className={
+                !item.exam && (!item.id || Boolean(item.date))
+                  ? "grid grid-cols-2 gap-3"
+                  : ""
+              }
+            >
               <label>
                 {t("Jenis", "Type")}
                 <select
@@ -362,7 +365,7 @@ export function ScheduleDialog({
                       ))}
                 </select>
               </label>
-              {!item.id && !item.exam ? (
+              {!item.exam && (!item.id || Boolean(item.date)) && (
                 <label>
                   {t("Ulangi", "Repeat")}
                   <select
@@ -372,14 +375,6 @@ export function ScheduleDialog({
                     <option value="weekly">{t("Mingguan", "Weekly")}</option>
                     <option value="once">{t("Sekali", "Once")}</option>
                   </select>
-                </label>
-              ) : (
-                <label>
-                  {t("Kode kelas", "Class code")}
-                  <input
-                    value={draft.classCode || ""}
-                    onChange={(e) => patch({ classCode: e.target.value })}
-                  />
                 </label>
               )}
             </div>
@@ -431,10 +426,24 @@ export function ScheduleDialog({
                 />
               </label>
             </div>
-            <label>
-              {t("Ruang", "Room")}
-              <input value={draft.room} onChange={(e) => patch({ room: e.target.value })} />
-            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                {t("Ruang", "Room")}
+                <input
+                  placeholder={t("Mis. Ruang B-101", "e.g. Room B-101")}
+                  value={draft.room}
+                  onChange={(e) => patch({ room: e.target.value })}
+                />
+              </label>
+              <label>
+                {t("Kode kelas", "Class code")}
+                <input
+                  placeholder={t("Opsional", "Optional")}
+                  value={draft.classCode || ""}
+                  onChange={(e) => patch({ classCode: e.target.value })}
+                />
+              </label>
+            </div>
             <label>
               {t("Dosen", "Lecturer")}
               <input value={draft.lecturer || ""} onChange={(e) => patch({ lecturer: e.target.value })} />
@@ -454,20 +463,23 @@ export function ScheduleDialog({
               <textarea value={draft.notes || ""} onChange={(e) => patch({ notes: e.target.value })} />
             </label>
             {candidate.endTime <= candidate.startTime ? (
-              <p role="alert">
+              <p role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">
                 {t("Jam selesai harus setelah jam mulai.", "End time must follow start time.")}
               </p>
             ) : (
               conflict && (
-                <label className="text-amber-800 dark:text-amber-300">
+                <label className="!flex items-start gap-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300 cursor-pointer">
                   <input
                     type="checkbox"
                     required
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
-                  />{" "}
-                  {t("Tetap simpan meski bentrok dengan ", "Save despite overlap with ")}
-                  {conflict.course} ({conflict.startTime}–{conflict.endTime})
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#0F766E]"
+                  />
+                  <span>
+                    {t("Tetap simpan meski bentrok dengan ", "Save despite overlap with ")}
+                    {conflict.course} ({conflict.startTime}–{conflict.endTime})
+                  </span>
                 </label>
               )
             )}
@@ -591,16 +603,19 @@ export function EventDialog({
                 onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
               />
             </label>
-            <label>
+            <label className="!flex items-center gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={!!draft.suspendClasses}
                 onChange={(e) => setDraft({ ...draft, suspendClasses: e.target.checked })}
-              />{" "}
-              {t(
-                "Sembunyikan kuliah mingguan selama periode ini",
-                "Hide weekly classes during this period",
-              )}
+                className="h-4 w-4 shrink-0 rounded accent-[#0F766E]"
+              />
+              <span>
+                {t(
+                  "Sembunyikan kuliah mingguan selama periode ini",
+                  "Hide weekly classes during this period",
+                )}
+              </span>
             </label>
           </>
         ) : (

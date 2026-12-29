@@ -1,5 +1,10 @@
-import { dayName, localDate, shift } from "./schedule";
-import { AcademicEvent, ScheduleItem, TaskItem } from "@/types/jadwalin";
+import { asDate, dayName, localDate, nextDate, shift } from "./schedule";
+import {
+  AcademicEvent,
+  ScheduleItem,
+  TaskItem,
+  UserAcademicData,
+} from "@/types/jadwalin";
 
 export interface ParsedIcsResult {
   events: Omit<AcademicEvent, "id">[];
@@ -179,4 +184,161 @@ LOCATION:Ruang B-202
 DESCRIPTION:Kuliah tatap muka
 END:VEVENT
 END:VCALENDAR`;
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
+function toUtcIcsStamp(d: Date): string {
+  const yyyy = d.getUTCFullYear();
+  const mon = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const h = String(d.getUTCHours()).padStart(2, "0");
+  const m = String(d.getUTCMinutes()).padStart(2, "0");
+  const s = String(d.getUTCSeconds()).padStart(2, "0");
+  return `${yyyy}${mon}${day}T${h}${m}${s}Z`;
+}
+
+function parseHHMM(hhmm: string, fallbackH = 9, fallbackM = 0): [number, number] {
+  const parts = hhmm.split(":");
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  return [
+    Number.isFinite(h) ? h : fallbackH,
+    Number.isFinite(m) ? m : fallbackM,
+  ];
+}
+
+/**
+ * Exports a user's schedules, exams, tasks, and academic calendar events to an RFC 5545 .ics string.
+ */
+export function exportToIcsContent(
+  data: UserAcademicData,
+  userName = "Mahasiswa"
+): { icsText: string; exportedCount: number } {
+  const now = new Date();
+  const today = localDate(now);
+  const dtStamp = toUtcIcsStamp(now);
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Jadwalin//Personal Academic Management System//ID",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:Jadwalin - ${escapeIcsText(userName)}`,
+  ];
+
+  let exportedCount = 0;
+
+  // 1. Schedules & Exams
+  for (const s of data.schedules) {
+    const startKey = s.date || nextDate(s, today) || today;
+    const baseDate = asDate(startKey);
+    const [sh, sm] = parseHHMM(s.startTime, 8, 0);
+    const [eh, em] = parseHHMM(s.endTime, 9, 40);
+    const summaryPrefix = s.exam ? `[${s.exam}] ` : "";
+    const descParts = [
+      s.type,
+      s.classCode ? `Kelas: ${s.classCode}` : "",
+      s.lecturer ? `Dosen: ${s.lecturer}` : "",
+      s.notes || "",
+    ].filter(Boolean);
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${s.id}@jadwalin.app`);
+    lines.push(`DTSTAMP:${dtStamp}`);
+    lines.push(`SUMMARY:${escapeIcsText(summaryPrefix + s.course)}`);
+    lines.push(`DTSTART:${toIcsDateStamp(baseDate, sh, sm)}`);
+    lines.push(`DTEND:${toIcsDateStamp(baseDate, eh, em)}`);
+    if (!s.date && !s.exam) {
+      const untilPart = s.until
+        ? `;UNTIL=${s.until.replace(/-/g, "")}T235959`
+        : "";
+      lines.push(`RRULE:FREQ=WEEKLY${untilPart}`);
+    }
+    if (s.room) lines.push(`LOCATION:${escapeIcsText(s.room)}`);
+    if (descParts.length) {
+      lines.push(`DESCRIPTION:${escapeIcsText(descParts.join("\n"))}`);
+    }
+    lines.push("END:VEVENT");
+    exportedCount++;
+  }
+
+  // 2. Tasks (active & completed)
+  for (const t of data.tasks) {
+    const due = new Date(t.deadline);
+    if (Number.isNaN(due.getTime())) continue;
+    const start = new Date(due.getTime());
+    const end = new Date(due.getTime() + 30 * 60 * 1000);
+    const descParts = [
+      t.description || "",
+      t.elenaUrl ? `LMS: ${t.elenaUrl}` : "",
+    ].filter(Boolean);
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${t.id}@jadwalin.app`);
+    lines.push(`DTSTAMP:${dtStamp}`);
+    lines.push(`SUMMARY:${escapeIcsText(`Tugas: ${t.title}`)}`);
+    lines.push(
+      `DTSTART:${toIcsDateStamp(start, start.getHours(), start.getMinutes())}`
+    );
+    lines.push(
+      `DTEND:${toIcsDateStamp(end, end.getHours(), end.getMinutes())}`
+    );
+    if (t.course) lines.push(`LOCATION:${escapeIcsText(t.course)}`);
+    if (descParts.length) {
+      lines.push(`DESCRIPTION:${escapeIcsText(descParts.join("\n\n"))}`);
+    }
+    lines.push("END:VEVENT");
+    exportedCount++;
+  }
+
+  // 3. All-day Academic Calendar Events
+  for (const e of data.events) {
+    if (!e.startDate || !e.endDate) continue;
+    const exclusiveEnd = shift(e.endDate, 1).replace(/-/g, "");
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${e.id}@jadwalin.app`);
+    lines.push(`DTSTAMP:${dtStamp}`);
+    lines.push(`SUMMARY:${escapeIcsText(e.title)}`);
+    lines.push(`DTSTART;VALUE=DATE:${e.startDate.replace(/-/g, "")}`);
+    lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+    if (e.notes) lines.push(`DESCRIPTION:${escapeIcsText(e.notes)}`);
+    lines.push("END:VEVENT");
+    exportedCount++;
+  }
+
+  lines.push("END:VCALENDAR");
+  return { icsText: lines.join("\r\n"), exportedCount };
+}
+
+export function downloadIcsFile(
+  data: UserAcademicData,
+  userName = "Mahasiswa"
+): number {
+  if (typeof window === "undefined") return 0;
+  const { icsText, exportedCount } = exportToIcsContent(data, userName);
+  if (exportedCount === 0) return 0;
+
+  const slug =
+    userName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "akademik";
+  const filename = `jadwalin-${slug}-${localDate()}.ics`;
+  const blob = new Blob([icsText], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return exportedCount;
 }

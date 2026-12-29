@@ -2,8 +2,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpDown, Bell, Check, ChevronDown, ChevronRight,
-  Plus, Search, Upload,
+  ArrowUpDown, Check, ChevronDown, ChevronRight,
+  MessageCircle, Plus, Search, Upload,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { JadwalinStar } from "@/components/brand/JadwalinLogo";
@@ -17,6 +17,7 @@ import { TaskForm } from "./TaskForm";
 
 interface TugasTabProps {
   onOpenTask: (id: string) => void;
+  onQuickToggleTask: (task: TaskItem) => void;
   onOpenWaModal: () => void;
   onOpenAlin: () => void;
 }
@@ -49,17 +50,23 @@ function groupTasks(tasks: TaskItem[], now: Date) {
 
 function ProgressMark({ status }: { status: TaskStatus }) {
   if (status === "selesai") {
-    return <Check aria-hidden size={18} strokeWidth={3} className="mt-0.5 shrink-0 rounded-full bg-teal-brand p-0.5 text-white" />;
+    return <Check aria-hidden size={18} strokeWidth={3} className="shrink-0 rounded-full bg-teal-brand p-0.5 text-white" />;
   }
   return (
-    <span aria-hidden className={`mt-0.5 size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${status === "dikerjakan" ? accent : "text-slate-400"}`}>
+    <span aria-hidden className={`block size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${status === "dikerjakan" ? accent : "text-slate-400"}`}>
       {status === "dikerjakan" && <span className="block h-full w-1/2 bg-current" />}
     </span>
   );
 }
 
-export function TugasTab({ onOpenTask, onOpenWaModal, onOpenAlin }: TugasTabProps) {
+export function TugasTab({
+  onOpenTask,
+  onQuickToggleTask,
+  onOpenWaModal,
+  onOpenAlin,
+}: TugasTabProps) {
   const {
+    currentUser,
     academicData: { tasks }, timeFormat, language, addTask,
     importFromIcs,
   } = useApp();
@@ -127,24 +134,40 @@ export function TugasTab({ onOpenTask, onOpenWaModal, onOpenAlin }: TugasTabProp
     const color = group === "overdue" || group === "today" ? "text-red-700 dark:text-red-400"
       : group === "tomorrow" ? "text-orange-700 dark:text-orange-400" : muted;
     return (
-      <button key={task.id} onClick={() => onOpenTask(task.id)}
-        className="group flex w-full cursor-pointer items-start gap-3 py-3 text-left first:pt-2">
-        <ProgressMark status={task.status} />
-        <span className="sr-only">{getStatusLabel(task.status, language)}</span>
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className={`block text-[15px] font-semibold group-hover:underline ${group === "done" ? muted : ""}`}>{task.title}</span>
-          <span className={`mt-1 block text-[13px] ${muted}`}>{task.course}</span>
-          {task.sourceClassCode && (
-            <span className={`mt-1 block text-xs font-medium ${accent}`}>{task.sourceClassCode}</span>
-          )}
-        </span>
-        <time dateTime={task.deadline} className={`shrink-0 text-right text-[13px] font-semibold leading-[22px] tabular-nums ${color}`}>
-          {group !== "today" && group !== "tomorrow" && (
-            <span className="block">{deadlineDate(task)}</span>
-          )}
-          {timeText.replace(" WIB", "")}
-        </time>
-      </button>
+      <div key={task.id} className="flex items-start gap-2.5 py-3 first:pt-2">
+        <button
+          type="button"
+          onClick={() => onQuickToggleTask(task)}
+          aria-label={
+            task.status === "selesai"
+              ? t(`Batal selesai: ${task.title}`, `Mark incomplete: ${task.title}`)
+              : t(`Tandai selesai: ${task.title}`, `Mark complete: ${task.title}`)
+          }
+          className="mt-0.5 -m-1.5 p-1.5 shrink-0 rounded-full cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+        >
+          <ProgressMark status={task.status} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenTask(task.id)}
+          className="group flex flex-1 cursor-pointer items-start gap-3 text-left min-w-0"
+        >
+          <span className="sr-only">{getStatusLabel(task.status, language)}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className={`block text-[15px] font-semibold group-hover:underline ${group === "done" ? muted : ""}`}>{task.title}</span>
+            <span className={`mt-1 block text-[13px] ${muted}`}>{task.course}</span>
+            {task.sourceClassCode && (
+              <span className={`mt-1 block text-xs font-medium ${accent}`}>{task.sourceClassCode}</span>
+            )}
+          </span>
+          <time dateTime={task.deadline} className={`shrink-0 text-right text-[13px] font-semibold leading-[22px] tabular-nums ${color}`}>
+            {group !== "today" && group !== "tomorrow" && (
+              <span className="block">{deadlineDate(task)}</span>
+            )}
+            {timeText.replace(" WIB", "")}
+          </time>
+        </button>
+      </div>
     );
   }
 
@@ -196,9 +219,17 @@ export function TugasTab({ onOpenTask, onOpenWaModal, onOpenAlin }: TugasTabProp
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            <button onClick={onOpenWaModal} aria-label={t("Pengingat WhatsApp", "WhatsApp reminders")}
-              className="grid size-11 cursor-pointer place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
-              <Bell size={19} />
+            <button
+              type="button"
+              onClick={onOpenWaModal}
+              aria-label={t("Pengingat WhatsApp", "WhatsApp reminders")}
+              title={t("Pengingat WhatsApp", "WhatsApp reminders")}
+              className="relative grid size-11 cursor-pointer place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <MessageCircle size={19} />
+              {currentUser?.waReminderEnabled && (
+                <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-teal-brand dark:bg-teal-400 ring-2 ring-white dark:ring-[#09090B]" />
+              )}
             </button>
             <button onClick={() => setPanel("menu")} aria-label={t("Tambah tugas", "Add task")}
               className="grid size-11 cursor-pointer place-items-center rounded-full bg-teal-50 text-teal-brand hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-400 dark:hover:bg-teal-400/20">

@@ -5,7 +5,9 @@ import {
   BookOpen,
   CalendarDays,
   CalendarPlus,
+  ChevronDown,
   ChevronRight,
+  Download,
   GraduationCap,
   MessageCircle,
   Plus,
@@ -17,7 +19,7 @@ import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Calendar } from "../schedule/Calendar";
 import { accent, categories, EventDialog, muted, ScheduleDialog, Timeline } from "../schedule/Agenda";
-import { parseIcsContent } from "@/lib/icsParser";
+import { downloadIcsFile, parseIcsContent } from "@/lib/icsParser";
 import { getDayLabel, tr } from "@/lib/i18n";
 import {
   byDate,
@@ -49,7 +51,7 @@ export function JadwalTab({
   initialDay: string | null;
   onOpenAlin: () => void;
 }) {
-  const { language, academicData, updateAcademicData, importFromIcs } = useApp();
+  const { currentUser, language, academicData, updateAcademicData, importFromIcs } = useApp();
   const t = (id: string, en: string) => tr(language, id, en);
   const [now, setNow] = useState(() => new Date());
   const today = localDate(now);
@@ -304,21 +306,35 @@ export function JadwalTab({
         ))}
       {view === "exams" && (
         <section>
-          <div className="flex items-center justify-between py-3 text-[13px] font-semibold">
-            <select
-              aria-label={t("Jenis ujian", "Exam type")}
-              value={filter}
-              onChange={(e) => {
-                setExamDay(null);
-                setFilter(e.target.value);
-              }}
-              className="min-h-11 bg-white dark:bg-zinc-950"
+          <div className="flex items-center justify-between py-2 text-[13px] font-semibold">
+            <label
+              className={`relative flex min-h-11 items-center gap-1 rounded-sm focus-within:ring-2 focus-within:ring-teal-500 ${
+                filter ? accent : muted
+              }`}
             >
-              <option value="">{t("Semua ujian", "All exams")}</option>
-              <option>UTS</option>
-              <option>UAS</option>
-              <option value="Susulan">{t("Susulan", "Make-up")}</option>
-            </select>
+              <span>
+                {!filter
+                  ? t("Semua ujian", "All exams")
+                  : filter === "Susulan"
+                    ? t("Susulan", "Make-up")
+                    : filter}
+              </span>
+              <ChevronDown size={15} className="shrink-0" />
+              <select
+                aria-label={t("Jenis ujian", "Exam type")}
+                value={filter}
+                onChange={(e) => {
+                  setExamDay(null);
+                  setFilter(e.target.value);
+                }}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              >
+                <option value="">{t("Semua ujian", "All exams")}</option>
+                <option value="UTS">UTS</option>
+                <option value="UAS">UAS</option>
+                <option value="Susulan">{t("Susulan", "Make-up")}</option>
+              </select>
+            </label>
             {!q && examDay ? (
               <button className={accent} onClick={() => setExamDay(null)}>
                 {t("Semua tanggal", "All dates")}
@@ -363,20 +379,32 @@ export function JadwalTab({
       )}
       {view === "academic" && (
         <section>
-          <div className="flex min-h-14 items-center justify-between gap-2 text-[13px] font-semibold">
-            <select
-              aria-label={t("Kategori", "Category")}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              className="min-h-11 bg-white dark:bg-zinc-950"
+          <div className="flex min-h-12 items-center justify-between gap-2 text-[13px] font-semibold">
+            <label
+              className={`relative flex min-h-11 items-center gap-1 rounded-sm focus-within:ring-2 focus-within:ring-teal-500 ${
+                filter ? accent : muted
+              }`}
             >
-              <option value="">{t("Semua kategori", "All categories")}</option>
-              {Object.entries(category).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              <span>
+                {filter
+                  ? category[filter as keyof typeof category]
+                  : t("Semua kategori", "All categories")}
+              </span>
+              <ChevronDown size={15} className="shrink-0" />
+              <select
+                aria-label={t("Kategori", "Category")}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              >
+                <option value="">{t("Semua kategori", "All categories")}</option>
+                {Object.entries(category).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
             {dayOnly && !q ? (
               <button className={accent} onClick={() => setDayOnly(false)}>
                 {t("Sebulan penuh", "Full month")}
@@ -490,6 +518,30 @@ export function JadwalTab({
         >
           <Upload size={19} />
           {t("Impor kalender .ics", "Import .ics calendar")}
+        </button>
+        <button
+          className={row}
+          onClick={() => {
+            setMenu(false);
+            const count = downloadIcsFile(
+              academicData,
+              currentUser?.name || "Mahasiswa"
+            );
+            setFeedback(
+              count > 0
+                ? t(
+                    `Berhasil mengekspor ${count} agenda ke file .ics.`,
+                    `Exported ${count} entries to .ics file.`
+                  )
+                : t(
+                    "Belum ada jadwal atau tugas untuk diekspor.",
+                    "No schedules or tasks to export yet."
+                  )
+            );
+          }}
+        >
+          <Download size={19} />
+          {t("Ekspor kalender .ics", "Export .ics calendar")}
         </button>
       </BottomSheet>
       {current && (

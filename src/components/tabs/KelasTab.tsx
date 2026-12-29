@@ -1,21 +1,24 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
   Copy,
+  ExternalLink,
   FileText,
   KeyRound,
   LogOut,
   Megaphone,
+  Pencil,
   Plus,
   Search,
   Shield,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -27,9 +30,11 @@ import {
   WEEKDAYS,
 } from "@/lib/dateUtils";
 import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
+import { localDate, nextDate, type ScheduleView } from "@/lib/schedule";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 const DEMO_CODES = ["BISDIG-26A", "UIUX-26B", "STAT-26C"];
+const DEMO_GROUP_CODES = ["GRP-BMC4", "GRP-MVP1", "GRP-STAT2"];
 
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
@@ -40,20 +45,45 @@ const inputCls =
 const menuRow =
   "flex min-h-14 w-full items-center gap-3.5 text-left cursor-pointer py-2.5";
 
-export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
+interface KelasTabProps {
+  onOpenTask: (id: string) => void;
+  onSchedule?: (view: ScheduleView, date?: string) => void;
+  initialClassCode?: string | null;
+  onConsumeInitialClassCode?: () => void;
+}
+
+export function KelasTab({
+  onOpenTask,
+  onSchedule,
+  initialClassCode,
+  onConsumeInitialClassCode,
+}: KelasTabProps) {
   const {
     currentUser,
     academicData,
     classRegistry,
+    groupRegistry,
     timeFormat,
     language,
     createClassRoom,
+    updateClassNameAsAdmin,
     joinClassByCode,
     leaveClassRoom,
     addClassTaskAsAdmin,
+    updateClassTaskAsAdmin,
+    deleteClassTaskAsAdmin,
     addClassScheduleAsAdmin,
+    updateClassScheduleAsAdmin,
+    deleteClassScheduleAsAdmin,
     addClassAnnouncementAsAdmin,
+    updateClassAnnouncementAsAdmin,
+    deleteClassAnnouncementAsAdmin,
     addStudyGroup,
+    joinStudyGroupByCode,
+    updateStudyGroup,
+    addStudyGroupSubtask,
+    toggleStudyGroupSubtask,
+    deleteStudyGroupSubtask,
     updateStudyGroupProgress,
     deleteStudyGroup,
   } = useApp();
@@ -68,6 +98,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showAddGroupModal, setShowAddGroupModal] = useState(false);
+  const [showJoinGroupModal, setShowJoinGroupModal] = useState(false);
   const [selectedClassCode, setSelectedClassCode] = useState<string | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [confirmLeaveClass, setConfirmLeaveClass] = useState(false);
@@ -104,12 +135,28 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
 
   // Admin dashboard inside selectedClass
   const [copiedCode, setCopiedCode] = useState(false);
+  const [renamingClass, setRenamingClass] = useState(false);
+  const [renameClassInput, setRenameClassInput] = useState("");
+  const [editingAnnId, setEditingAnnId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingSchId, setEditingSchId] = useState<string | null>(null);
+  const [confirmAdminDelete, setConfirmAdminDelete] = useState<{
+    kind: "ann" | "task" | "sch";
+    id: string;
+    label: string;
+  } | null>(null);
   const [adminMode, setAdminMode] = useState<
     "overview" | "add_task" | "add_schedule" | "add_announcement"
   >("overview");
   useBackHandler(
-    Boolean(selectedClass) && adminMode !== "overview",
-    () => setAdminMode("overview"),
+    Boolean(selectedClass) && (adminMode !== "overview" || renamingClass),
+    () => {
+      setAdminMode("overview");
+      setRenamingClass(false);
+      setEditingAnnId(null);
+      setEditingTaskId(null);
+      setEditingSchId(null);
+    },
     120
   );
 
@@ -135,10 +182,37 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const [admSchType, setAdmSchType] = useState<ScheduleItem["type"]>("Kuliah");
   const [admSchErr, setAdmSchErr] = useState<string | null>(null);
 
-  // Add group form
+  // Add / Join / Edit group state
   const [grpName, setGrpName] = useState("");
   const [grpCourse, setGrpCourse] = useState("");
   const [grpMembers, setGrpMembers] = useState("4");
+  const [grpCodeInput, setGrpCodeInput] = useState("");
+  const [grpUrlInput, setGrpUrlInput] = useState("");
+  const [grpNotesInput, setGrpNotesInput] = useState("");
+  const [grpCreateErr, setGrpCreateErr] = useState("");
+
+  const [joinGroupCode, setJoinGroupCode] = useState("");
+  const [joinGroupMsg, setJoinGroupMsg] = useState<{
+    type: "ok" | "err";
+    text: string;
+    joinedGroupId?: string;
+  } | null>(null);
+
+  const [copiedGroupCode, setCopiedGroupCode] = useState(false);
+  const [editingGroup, setEditingGroup] = useState(false);
+  const [editGrpName, setEditGrpName] = useState("");
+  const [editGrpCourse, setEditGrpCourse] = useState("");
+  const [editGrpMembers, setEditGrpMembers] = useState("4");
+  const [editGrpUrl, setEditGrpUrl] = useState("");
+  const [editGrpNotes, setEditGrpNotes] = useState("");
+  const [subTitleInput, setSubTitleInput] = useState("");
+  const [subAssigneeInput, setSubAssigneeInput] = useState("");
+
+  useBackHandler(
+    Boolean(selectedGroup) && editingGroup,
+    () => setEditingGroup(false),
+    120
+  );
 
   const userInitial = (currentUser?.name || "J").charAt(0).toUpperCase();
 
@@ -158,16 +232,38 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       (g) =>
         !q ||
         g.name.toLowerCase().includes(q) ||
-        g.course.toLowerCase().includes(q)
+        g.course.toLowerCase().includes(q) ||
+        (g.code && g.code.toLowerCase().includes(q))
     );
   }, [academicData.groups, query]);
 
-  const openClassDetail = (code: string) => {
-    setSelectedClassCode(code);
+  const resetAdminFormStates = () => {
     setAdminMode("overview");
+    setRenamingClass(false);
+    setEditingAnnId(null);
+    setEditingTaskId(null);
+    setEditingSchId(null);
+    setConfirmAdminDelete(null);
     setConfirmLeaveClass(false);
     setAdmSchErr(null);
   };
+
+  const openClassDetail = (code: string) => {
+    setSelectedClassCode(code);
+    resetAdminFormStates();
+  };
+
+  useEffect(() => {
+    if (!initialClassCode) return;
+    if (academicData.classes.some((c) => c.code === initialClassCode)) {
+      setSubTab("kelas");
+      setSelectedClassCode(initialClassCode);
+      setAdminMode("overview");
+      setConfirmLeaveClass(false);
+      setAdmSchErr(null);
+    }
+    onConsumeInitialClassCode?.();
+  }, [initialClassCode, academicData.classes, onConsumeInitialClassCode]);
 
   const openJoinSheet = (prefillCode = "") => {
     setJoinCode(prefillCode);
@@ -183,8 +279,24 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   };
 
   const openAddGroupSheet = () => {
+    setGrpCreateErr("");
     setShowActionMenu(false);
     setShowAddGroupModal(true);
+  };
+
+  const openJoinGroupSheet = (prefillCode = "") => {
+    setJoinGroupCode(prefillCode);
+    setJoinGroupMsg(null);
+    setShowActionMenu(false);
+    setShowJoinGroupModal(true);
+  };
+
+  const openGroupDetail = (groupId: string) => {
+    setSelectedGroupId(groupId);
+    setEditingGroup(false);
+    setConfirmDeleteGroup(false);
+    setSubTitleInput("");
+    setSubAssigneeInput("");
   };
 
   const handleCreateClass = (e: React.FormEvent) => {
@@ -243,16 +355,22 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
   const handleAdminAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedClass || !admTaskTitle.trim()) return;
-    addClassTaskAsAdmin(selectedClass.code, {
+    const payload = {
       title: admTaskTitle.trim(),
       course: admTaskCourse.trim() || selectedClass.name,
       description: admDescription.trim() || undefined,
       deadline: new Date(admTaskDeadline).toISOString(),
       elenaUrl: "https://elena.nurulfikri.ac.id",
-    });
+    };
+    if (editingTaskId) {
+      updateClassTaskAsAdmin(selectedClass.code, editingTaskId, payload);
+    } else {
+      addClassTaskAsAdmin(selectedClass.code, payload);
+    }
     setAdmTaskTitle("");
     setAdmTaskCourse("");
     setAdmDescription("");
+    setEditingTaskId(null);
     setAdminMode("overview");
   };
 
@@ -269,43 +387,107 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       );
       return;
     }
-    addClassScheduleAsAdmin(selectedClass.code, {
+    const payload = {
       day: admSchDay,
       course: admSchCourse.trim(),
       startTime: admSchStart,
       endTime: admSchEnd,
       room: admSchRoom.trim() || t("Ruang Kuliah", "Classroom"),
       type: admSchType,
-    });
+    };
+    if (editingSchId) {
+      updateClassScheduleAsAdmin(selectedClass.code, editingSchId, payload);
+    } else {
+      addClassScheduleAsAdmin(selectedClass.code, payload);
+    }
     setAdmSchCourse("");
+    setEditingSchId(null);
     setAdminMode("overview");
   };
 
   const handleAdminAddAnnouncement = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedClass || !admAnnTitle.trim() || !admAnnMsg.trim()) return;
-    addClassAnnouncementAsAdmin(selectedClass.code, {
-      title: admAnnTitle,
-      message: admAnnMsg,
-      priority: admAnnPriority,
-    });
+    if (editingAnnId) {
+      updateClassAnnouncementAsAdmin(selectedClass.code, editingAnnId, {
+        title: admAnnTitle,
+        message: admAnnMsg,
+        priority: admAnnPriority,
+      });
+    } else {
+      addClassAnnouncementAsAdmin(selectedClass.code, {
+        title: admAnnTitle,
+        message: admAnnMsg,
+        priority: admAnnPriority,
+      });
+    }
     setAdmAnnTitle("");
     setAdmAnnMsg("");
+    setEditingAnnId(null);
     setAdminMode("overview");
   };
 
   const handleAddGroup = (e: React.FormEvent) => {
     e.preventDefault();
+    setGrpCreateErr("");
     if (!grpName.trim() || !grpCourse.trim()) return;
-    addStudyGroup({
+    const res = addStudyGroup({
       name: grpName,
       course: grpCourse,
       memberCount: Number(grpMembers) || 4,
+      code: grpCodeInput || undefined,
+      workspaceUrl: grpUrlInput || undefined,
+      notes: grpNotesInput || undefined,
     });
+    if (!res.ok) {
+      setGrpCreateErr(
+        res.error || t("Gagal membuat kelompok.", "Failed to create group.")
+      );
+      return;
+    }
     setGrpName("");
     setGrpCourse("");
+    setGrpCodeInput("");
+    setGrpUrlInput("");
+    setGrpNotesInput("");
     setShowAddGroupModal(false);
     setSubTab("kelompok");
+    if (res.groupId) {
+      openGroupDetail(res.groupId);
+    }
+  };
+
+  const handleJoinGroup = (e: React.FormEvent) => {
+    e.preventDefault();
+    setJoinGroupMsg(null);
+    const res = joinStudyGroupByCode(joinGroupCode);
+    if (!res.ok) {
+      setJoinGroupMsg({
+        type: "err",
+        text:
+          res.error ||
+          t("Kode kelompok tidak ditemukan.", "Group code not found."),
+      });
+      return;
+    }
+    setJoinGroupMsg({
+      type: "ok",
+      joinedGroupId: res.groupId,
+      text: t(
+        `Berhasil gabung ${res.groupName} (${res.code})!`,
+        `Joined ${res.groupName} (${res.code})!`
+      ),
+    });
+    setJoinGroupCode("");
+    setSubTab("kelompok");
+  };
+
+  const handleCopyGroupCode = (code: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    setCopiedGroupCode(true);
+    setTimeout(() => setCopiedGroupCode(false), 1800);
   };
 
   const classTasks = useMemo(() => {
@@ -348,9 +530,19 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
           <div className="flex shrink-0 gap-2">
             <button
               type="button"
-              onClick={() => openJoinSheet()}
-              aria-label={t("Gabung Kode Kelas", "Join Class Code")}
-              title={t("Gabung Kode Kelas", "Join Class Code")}
+              onClick={() =>
+                subTab === "kelompok" ? openJoinGroupSheet() : openJoinSheet()
+              }
+              aria-label={
+                subTab === "kelompok"
+                  ? t("Gabung Kode Kelompok", "Join Group Code")
+                  : t("Gabung Kode Kelas", "Join Class Code")
+              }
+              title={
+                subTab === "kelompok"
+                  ? t("Gabung Kode Kelompok", "Join Group Code")
+                  : t("Gabung Kode Kelas", "Join Class Code")
+              }
               className={`${iconBtn} text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800`}
             >
               <KeyRound size={19} />
@@ -508,6 +700,8 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                   ).length;
                   const annCount =
                     classRegistry[cls.code]?.announcements?.length || 0;
+                  const liveMemberCount =
+                    classRegistry[cls.code]?.memberCount ?? cls.memberCount;
 
                   return (
                     <button
@@ -528,7 +722,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                           </span>
                         </div>
                         <p className={`mt-1 text-[13px] ${muted}`}>
-                          {cls.memberCount} {t("anggota", "members")} · {schCount}{" "}
+                          {liveMemberCount} {t("anggota", "members")} · {schCount}{" "}
                           {t("jadwal", "classes")} · {taskCount}{" "}
                           {t("tugas", "tasks")}
                           {annCount > 0
@@ -593,38 +787,81 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                       )}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={openAddGroupSheet}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
-                  >
-                    <Plus size={18} />
-                    {t("Buat Kelompok Tugas", "Create Study Group")}
-                  </button>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={openAddGroupSheet}
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
+                    >
+                      <Plus size={18} />
+                      {t("Buat Kelompok Tugas", "Create Study Group")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openJoinGroupSheet()}
+                      className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold hover:underline cursor-pointer ${accent}`}
+                    >
+                      <KeyRound size={16} />
+                      {t("Gabung dengan Kode Kelompok", "Join with Group Code")}
+                    </button>
+                  </div>
+
+                  <div className="pt-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
+                      {t("Kode kelompok demo", "Demo group codes")}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {DEMO_GROUP_CODES.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => openJoinGroupSheet(c)}
+                          className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </section>
               )
             ) : (
               <div className="divide-y divide-slate-200 dark:divide-zinc-800">
                 {filteredGroups.map((grp) => {
-                  const extraMembers = Math.max(0, grp.memberCount - 1);
+                  const liveMemberCount =
+                    (grp.code && groupRegistry[grp.code]?.memberCount) ||
+                    grp.memberCount;
+                  const extraMembers = Math.max(0, liveMemberCount - 1);
+                  const totalSub = grp.subtasks?.length || 0;
+                  const doneSub =
+                    grp.subtasks?.filter((s) => s.done).length || 0;
                   return (
                     <button
                       key={grp.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedGroupId(grp.id);
-                        setConfirmDeleteGroup(false);
-                      }}
+                      onClick={() => openGroupDetail(grp.id)}
                       className="group block w-full py-4 text-left cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <p className="text-[15px] font-semibold text-slate-900 dark:text-zinc-50 group-hover:underline truncate">
-                            {grp.name}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="text-[15px] font-semibold text-slate-900 dark:text-zinc-50 group-hover:underline truncate">
+                              {grp.name}
+                            </p>
+                            {grp.code && (
+                              <span
+                                className={`shrink-0 rounded-md bg-slate-100 dark:bg-zinc-900 px-2 py-0.5 font-mono text-[11px] font-bold ${accent}`}
+                              >
+                                {grp.code}
+                              </span>
+                            )}
+                          </div>
                           <p className={`mt-0.5 text-[13px] truncate ${muted}`}>
-                            {grp.course} · {grp.memberCount}{" "}
+                            {grp.course} · {liveMemberCount}{" "}
                             {t("anggota", "members")}
+                            {totalSub > 0
+                              ? ` · ${doneSub}/${totalSub} ${t("sub-tugas", "subtasks")}`
+                              : ""}
                           </p>
                         </div>
                         <span
@@ -726,8 +963,30 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
               </span>
               <span className={`block text-xs ${muted}`}>
                 {t(
-                  "Pantau progres kerja kelompok (0–100%)",
-                  "Track group assignment progress (0–100%)"
+                  "Checklist sub-tugas, link dokumen & kode kelompok",
+                  "Subtask checklist, workspace link & group code"
+                )}
+              </span>
+            </span>
+            <ChevronRight size={17} className={muted} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openJoinGroupSheet()}
+            className={menuRow}
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-slate-100 dark:bg-zinc-800">
+              <KeyRound size={18} className={accent} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">
+                {t("Gabung dengan Kode Kelompok", "Join with Group Code")}
+              </span>
+              <span className={`block text-xs ${muted}`}>
+                {t(
+                  "Sinkronkan progres & pembagian tugas kelompok",
+                  "Sync group progress & subtask assignments"
                 )}
               </span>
             </span>
@@ -741,8 +1000,7 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
         open={Boolean(selectedClass)}
         onClose={() => {
           setSelectedClassCode(null);
-          setAdminMode("overview");
-          setConfirmLeaveClass(false);
+          resetAdminFormStates();
         }}
         title={selectedClass?.name || t("Detail Kelas", "Class Detail")}
         badge={
@@ -753,32 +1011,79 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       >
         {selectedClass && (
           <div className="space-y-4">
-            {/* Code Copy Box */}
-            <div className="rounded-xl bg-slate-100 dark:bg-zinc-900 p-3.5 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  {t("Kode Kelas", "Class Code")}
-                </p>
-                <p className={`text-base font-mono font-extrabold ${accent}`}>
-                  {selectedClass.code}
-                </p>
+            {/* Code Copy Box + Optional Admin Rename */}
+            <div className="rounded-xl bg-slate-100 dark:bg-zinc-900 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    {t("Kode Kelas", "Class Code")}
+                  </p>
+                  <p className={`text-base font-mono font-extrabold ${accent}`}>
+                    {selectedClass.code}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {selectedClass.role === "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameClassInput(selectedClass.name);
+                        setRenamingClass((v) => !v);
+                      }}
+                      aria-label={t("Ubah nama kelas", "Edit class name")}
+                      title={t("Ubah nama kelas", "Edit class name")}
+                      className="grid size-9 place-items-center rounded-full bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 shadow-2xs cursor-pointer"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCode(selectedClass.code)}
+                    className="h-9 px-3.5 rounded-full bg-white dark:bg-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check size={14} className={accent} />{" "}
+                        {t("Tersalin", "Copied")}
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} /> {t("Salin Kode", "Copy Code")}
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => handleCopyCode(selectedClass.code)}
-                className="h-9 px-3.5 rounded-full bg-white dark:bg-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
-              >
-                {copiedCode ? (
-                  <>
-                    <Check size={14} className={accent} />{" "}
-                    {t("Tersalin", "Copied")}
-                  </>
-                ) : (
-                  <>
-                    <Copy size={14} /> {t("Salin Kode", "Copy Code")}
-                  </>
-                )}
-              </button>
+
+              {renamingClass && selectedClass.role === "admin" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const res = updateClassNameAsAdmin(
+                      selectedClass.code,
+                      renameClassInput
+                    );
+                    if (res.ok) setRenamingClass(false);
+                  }}
+                  className="flex gap-2 pt-1"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={renameClassInput}
+                    onChange={(e) => setRenameClassInput(e.target.value)}
+                    placeholder={t("Nama kelas", "Class name")}
+                    className="h-10 flex-1 rounded-xl bg-white dark:bg-zinc-800 px-3 text-xs font-semibold outline-none ring-teal-brand focus:ring-2"
+                  />
+                  <button
+                    type="submit"
+                    className="h-10 px-3 rounded-xl bg-teal-brand text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Simpan", "Save")}
+                  </button>
+                </form>
+              )}
             </div>
 
             {/* Admin Quick Actions */}
@@ -786,11 +1091,17 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setEditingAnnId(null);
+                    setAdmAnnTitle("");
+                    setAdmAnnMsg("");
+                    setAdmAnnPriority("penting");
                     setAdminMode((m) =>
-                      m === "add_announcement" ? "overview" : "add_announcement"
-                    )
-                  }
+                      m === "add_announcement" && !editingAnnId
+                        ? "overview"
+                        : "add_announcement"
+                    );
+                  }}
                   className={`h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     adminMode === "add_announcement"
                       ? "bg-teal-brand text-white"
@@ -801,13 +1112,17 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setAdminMode((m) => {
-                      if (m === "add_task") return "overview";
-                      if (!admTaskCourse) setAdmTaskCourse(selectedClass.name);
-                      return "add_task";
-                    })
-                  }
+                  onClick={() => {
+                    setEditingTaskId(null);
+                    setAdmTaskTitle("");
+                    setAdmTaskCourse(selectedClass.name);
+                    setAdmDescription("");
+                    setAdminMode((m) =>
+                      m === "add_task" && !editingTaskId
+                        ? "overview"
+                        : "add_task"
+                    );
+                  }}
                   className={`h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     adminMode === "add_task"
                       ? "bg-teal-brand text-white"
@@ -818,11 +1133,16 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setEditingSchId(null);
+                    setAdmSchCourse("");
+                    setAdmSchErr(null);
                     setAdminMode((m) =>
-                      m === "add_schedule" ? "overview" : "add_schedule"
-                    )
-                  }
+                      m === "add_schedule" && !editingSchId
+                        ? "overview"
+                        : "add_schedule"
+                    );
+                  }}
                   className={`h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     adminMode === "add_schedule"
                       ? "bg-teal-brand text-white"
@@ -834,18 +1154,32 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
               </div>
             )}
 
-            {/* Admin Form: Add Announcement */}
+            {/* Admin Form: Add / Edit Announcement */}
             {adminMode === "add_announcement" && (
               <form
                 onSubmit={handleAdminAddAnnouncement}
                 className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
               >
-                <p className={`text-xs font-bold ${accent}`}>
-                  {t(
-                    "Kirim Pengumuman ke Anggota Kelas",
-                    "Post Announcement to Class Members"
-                  )}
-                </p>
+                <div className="flex items-center justify-between">
+                  <p className={`text-xs font-bold ${accent}`}>
+                    {editingAnnId
+                      ? t("Edit Pengumuman Kelas", "Edit Class Announcement")
+                      : t(
+                          "Kirim Pengumuman ke Anggota Kelas",
+                          "Post Announcement to Class Members"
+                        )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAnnId(null);
+                      setAdminMode("overview");
+                    }}
+                    className={`text-xs font-semibold ${muted} cursor-pointer`}
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                </div>
                 <input
                   type="text"
                   required
@@ -896,23 +1230,42 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                   type="submit"
                   className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
                 >
-                  {t("Kirim Pengumuman", "Send Announcement")}
+                  {editingAnnId
+                    ? t("Simpan Perubahan", "Save Changes")
+                    : t("Kirim Pengumuman", "Send Announcement")}
                 </button>
               </form>
             )}
 
-            {/* Admin Form: Add Task */}
+            {/* Admin Form: Add / Edit Task */}
             {adminMode === "add_task" && (
               <form
                 onSubmit={handleAdminAddTask}
                 className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
               >
-                <p className={`text-xs font-bold ${accent}`}>
-                  {t(
-                    "Publikasikan Tugas ke Semua Anggota",
-                    "Publish Task to All Members"
-                  )}
-                </p>
+                <div className="flex items-center justify-between">
+                  <p className={`text-xs font-bold ${accent}`}>
+                    {editingTaskId
+                      ? t(
+                          "Edit Tugas Kelas (Sinkron Semua Anggota)",
+                          "Edit Class Task (Syncs to All Members)"
+                        )
+                      : t(
+                          "Publikasikan Tugas ke Semua Anggota",
+                          "Publish Task to All Members"
+                        )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingTaskId(null);
+                      setAdminMode("overview");
+                    }}
+                    className={`text-xs font-semibold ${muted} cursor-pointer`}
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                </div>
                 <input
                   type="text"
                   required
@@ -954,23 +1307,42 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                   type="submit"
                   className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
                 >
-                  {t("Simpan & Sinkronkan Tugas", "Save & Sync Task")}
+                  {editingTaskId
+                    ? t("Simpan Perubahan Tugas", "Save Task Changes")
+                    : t("Simpan & Sinkronkan Tugas", "Save & Sync Task")}
                 </button>
               </form>
             )}
 
-            {/* Admin Form: Add Schedule */}
+            {/* Admin Form: Add / Edit Schedule */}
             {adminMode === "add_schedule" && (
               <form
                 onSubmit={handleAdminAddSchedule}
                 className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
               >
-                <p className={`text-xs font-bold ${accent}`}>
-                  {t(
-                    "Publikasikan Jadwal ke Semua Anggota",
-                    "Publish Schedule to All Members"
-                  )}
-                </p>
+                <div className="flex items-center justify-between">
+                  <p className={`text-xs font-bold ${accent}`}>
+                    {editingSchId
+                      ? t(
+                          "Edit Jadwal Kelas (Sinkron Semua Anggota)",
+                          "Edit Class Schedule (Syncs to All Members)"
+                        )
+                      : t(
+                          "Publikasikan Jadwal ke Semua Anggota",
+                          "Publish Schedule to All Members"
+                        )}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingSchId(null);
+                      setAdminMode("overview");
+                    }}
+                    className={`text-xs font-semibold ${muted} cursor-pointer`}
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                </div>
                 <input
                   type="text"
                   required
@@ -1045,9 +1417,57 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                   type="submit"
                   className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
                 >
-                  {t("Simpan & Sinkronkan Jadwal", "Save & Sync Schedule")}
+                  {editingSchId
+                    ? t("Simpan Perubahan Jadwal", "Save Schedule Changes")
+                    : t("Simpan & Sinkronkan Jadwal", "Save & Sync Schedule")}
                 </button>
               </form>
+            )}
+
+            {/* Admin 2-Step Item Deletion Confirmation */}
+            {confirmAdminDelete && selectedClass.role === "admin" && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 space-y-2">
+                <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                  {t(
+                    `Hapus "${confirmAdminDelete.label}" untuk seluruh anggota kelas ini?`,
+                    `Delete "${confirmAdminDelete.label}" for all members of this class?`
+                  )}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAdminDelete(null)}
+                    className="h-9 flex-1 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirmAdminDelete.kind === "ann") {
+                        deleteClassAnnouncementAsAdmin(
+                          selectedClass.code,
+                          confirmAdminDelete.id
+                        );
+                      } else if (confirmAdminDelete.kind === "task") {
+                        deleteClassTaskAsAdmin(
+                          selectedClass.code,
+                          confirmAdminDelete.id
+                        );
+                      } else {
+                        deleteClassScheduleAsAdmin(
+                          selectedClass.code,
+                          confirmAdminDelete.id
+                        );
+                      }
+                      setConfirmAdminDelete(null);
+                    }}
+                    className="h-9 flex-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {t("Ya, Hapus", "Yes, Delete")}
+                  </button>
+                </div>
+              </div>
             )}
 
             {/* Synced Summary */}
@@ -1068,23 +1488,57 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                     {classAnnouncements.map((ann) => (
                       <div
                         key={ann.id}
-                        className="rounded-xl bg-slate-100 dark:bg-zinc-900 px-3.5 py-2.5 text-xs space-y-1"
+                        className="rounded-xl bg-slate-100 dark:bg-zinc-900 px-3.5 py-2.5 text-xs space-y-1.5"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <span className="font-bold text-slate-900 dark:text-zinc-100">
                             {ann.title}
                           </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
-                              ann.priority === "penting"
-                                ? "bg-red-500/15 text-red-600 dark:text-red-400"
-                                : "bg-teal-brand/10 text-teal-brand dark:text-teal-400"
-                            }`}
-                          >
-                            {ann.priority === "penting"
-                              ? t("Penting", "Important")
-                              : t("Info", "Info")}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                ann.priority === "penting"
+                                  ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                                  : "bg-teal-brand/10 text-teal-brand dark:text-teal-400"
+                              }`}
+                            >
+                              {ann.priority === "penting"
+                                ? t("Penting", "Important")
+                                : t("Info", "Info")}
+                            </span>
+                            {selectedClass.role === "admin" && (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-label={t("Edit pengumuman", "Edit announcement")}
+                                  onClick={() => {
+                                    setEditingAnnId(ann.id);
+                                    setAdmAnnTitle(ann.title);
+                                    setAdmAnnMsg(ann.message);
+                                    setAdmAnnPriority(ann.priority);
+                                    setAdminMode("add_announcement");
+                                  }}
+                                  className="grid size-6 place-items-center rounded-md hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-500 cursor-pointer"
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={t("Hapus pengumuman", "Delete announcement")}
+                                  onClick={() =>
+                                    setConfirmAdminDelete({
+                                      kind: "ann",
+                                      id: ann.id,
+                                      label: ann.title,
+                                    })
+                                  }
+                                  className="grid size-6 place-items-center rounded-md hover:bg-red-500/15 text-red-600 dark:text-red-400 cursor-pointer"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                         <p className={`text-xs leading-relaxed ${muted}`}>
                           {ann.message}
@@ -1106,29 +1560,68 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                 ) : (
                   <div className="divide-y divide-slate-200 dark:divide-zinc-800">
                     {classTasks.map((task) => (
-                      <button
-                        type="button"
+                      <div
                         key={task.id}
-                        onClick={() => {
-                          setSelectedClassCode(null);
-                          setAdminMode("overview");
-                          onOpenTask(task.id);
-                        }}
-                        className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left text-xs cursor-pointer group"
+                        className="flex min-h-11 items-center gap-1.5 py-1.5"
                       >
-                        <span className="font-semibold text-sm group-hover:underline truncate">
-                          {task.title}
-                        </span>
-                        <span className={`shrink-0 text-xs font-medium ${muted}`}>
-                          {
-                            formatDeadlineRelative(
-                              task.deadline,
-                              timeFormat,
-                              language
-                            ).label
-                          }
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedClassCode(null);
+                            resetAdminFormStates();
+                            onOpenTask(task.id);
+                          }}
+                          className="flex flex-1 min-w-0 items-center justify-between gap-2 py-1 text-left text-xs cursor-pointer group"
+                        >
+                          <span className="font-semibold text-sm group-hover:underline truncate">
+                            {task.title}
+                          </span>
+                          <span className={`shrink-0 text-xs font-medium ${muted}`}>
+                            {
+                              formatDeadlineRelative(
+                                task.deadline,
+                                timeFormat,
+                                language
+                              ).label
+                            }
+                          </span>
+                        </button>
+                        {selectedClass.role === "admin" && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={t("Edit tugas kelas", "Edit class task")}
+                              onClick={() => {
+                                setEditingTaskId(task.id);
+                                setAdmTaskTitle(task.title);
+                                setAdmTaskCourse(task.course);
+                                setAdmTaskDeadline(
+                                  toLocalDatetimeInput(task.deadline)
+                                );
+                                setAdmDescription(task.description || "");
+                                setAdminMode("add_task");
+                              }}
+                              className="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 cursor-pointer"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t("Hapus tugas kelas", "Delete class task")}
+                              onClick={() =>
+                                setConfirmAdminDelete({
+                                  kind: "task",
+                                  id: task.id,
+                                  label: task.title,
+                                })
+                              }
+                              className="grid size-8 place-items-center rounded-lg hover:bg-red-500/15 text-red-600 dark:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )}
@@ -1147,15 +1640,64 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                     {classSchedules.map((s) => (
                       <div
                         key={s.id}
-                        className="flex min-h-11 items-center justify-between gap-2 py-2 text-xs"
+                        className="flex min-h-11 items-center gap-1.5 py-1.5"
                       >
-                        <span className="font-semibold text-sm truncate">
-                          {s.course}
-                        </span>
-                        <span className={`shrink-0 text-xs tabular-nums ${muted}`}>
-                          {getDayLabel(s.day, language)},{" "}
-                          {formatClockTime(s.startTime, timeFormat)}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetDate =
+                              nextDate(s, localDate()) || localDate();
+                            setSelectedClassCode(null);
+                            resetAdminFormStates();
+                            onSchedule?.("classes", targetDate);
+                          }}
+                          className="group flex flex-1 min-w-0 items-center justify-between gap-2 py-1 text-left text-xs cursor-pointer"
+                        >
+                          <span className="font-semibold text-sm group-hover:underline truncate">
+                            {s.course}
+                          </span>
+                          <span className={`shrink-0 inline-flex items-center gap-1 text-xs tabular-nums ${muted}`}>
+                            {getDayLabel(s.day, language)},{" "}
+                            {formatClockTime(s.startTime, timeFormat)}
+                            <ChevronRight size={14} />
+                          </span>
+                        </button>
+                        {selectedClass.role === "admin" && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={t("Edit jadwal kelas", "Edit class schedule")}
+                              onClick={() => {
+                                setEditingSchId(s.id);
+                                setAdmSchCourse(s.course);
+                                setAdmSchDay(s.day);
+                                setAdmSchStart(s.startTime);
+                                setAdmSchEnd(s.endTime);
+                                setAdmSchRoom(s.room);
+                                setAdmSchType(s.type);
+                                setAdmSchErr(null);
+                                setAdminMode("add_schedule");
+                              }}
+                              className="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 cursor-pointer"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t("Hapus jadwal kelas", "Delete class schedule")}
+                              onClick={() =>
+                                setConfirmAdminDelete({
+                                  kind: "sch",
+                                  id: s.id,
+                                  label: s.course,
+                                })
+                              }
+                              className="grid size-8 place-items-center rounded-lg hover:bg-red-500/15 text-red-600 dark:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1174,10 +1716,21 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
             {confirmLeaveClass ? (
               <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold leading-relaxed text-red-700 dark:text-red-300">
-                  {t(
-                    `Yakin ingin keluar dari ${selectedClass.name}? Jadwal dan tugas yang tersinkron dari kelas ini juga akan dihapus dari akunmu.`,
-                    `Leave ${selectedClass.name}? Schedules and tasks synced from this class will also be removed from your account.`
-                  )}
+                  {selectedClass.role === "admin"
+                    ? (classRegistry[selectedClass.code]?.memberCount ??
+                        selectedClass.memberCount) <= 1
+                      ? t(
+                          `Kamu adalah satu-satunya anggota & Admin di ${selectedClass.name}. Keluar dari kelas ini akan menghapus kelas serta jadwal/tugas tersinkron dari akunmu.`,
+                          `You are the sole member & Admin of ${selectedClass.name}. Leaving will delete this class and remove its synced schedules/tasks from your account.`
+                        )
+                      : t(
+                          `Kamu adalah Admin ${selectedClass.name}. Jika keluar, jadwal & tugas kelas ini akan dihapus dari akunmu (kamu tetap bisa bergabung kembali lewat kode ${selectedClass.code}).`,
+                          `You are the Admin of ${selectedClass.name}. Leaving removes synced schedules & tasks from your account (you can rejoin anytime with code ${selectedClass.code}).`
+                        )
+                    : t(
+                        `Yakin ingin keluar dari ${selectedClass.name}? Jadwal dan tugas yang tersinkron dari kelas ini juga akan dihapus dari akunmu.`,
+                        `Leave ${selectedClass.name}? Schedules and tasks synced from this class will also be removed from your account.`
+                      )}
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -1349,7 +1902,8 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
       <BottomSheet
         open={showAddGroupModal}
         onClose={() => setShowAddGroupModal(false)}
-        title={t("Tambah Kelompok Tugas", "Add Study Group")}
+        title={t("Buat Kelompok Tugas", "Create Study Group")}
+        badge={t("Kode Otomatis & Checklist Sub-tugas", "Auto Code & Subtask Checklist")}
       >
         <form onSubmit={handleAddGroup} className="space-y-3.5">
           <div>
@@ -1384,24 +1938,150 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
               className={inputCls}
             />
           </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">
+                {t("Jumlah Anggota", "Member Count")}
+              </label>
+              <input
+                type="number"
+                min={2}
+                max={15}
+                value={grpMembers}
+                onChange={(e) => setGrpMembers(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">
+                {t("Kode (opsional)", "Code (optional)")}
+              </label>
+              <input
+                type="text"
+                value={grpCodeInput}
+                onChange={(e) => setGrpCodeInput(e.target.value.toUpperCase())}
+                placeholder={t("Otomatis", "Auto")}
+                className={`${inputCls} font-mono uppercase`}
+              />
+            </div>
+          </div>
           <div>
             <label className="block text-xs font-semibold mb-1.5">
-              {t("Jumlah Anggota", "Member Count")}
+              {t(
+                "Tautan Dokumen Kerja (opsional)",
+                "Workspace Link (optional)"
+              )}
             </label>
             <input
-              type="number"
-              min={2}
-              max={15}
-              value={grpMembers}
-              onChange={(e) => setGrpMembers(e.target.value)}
+              type="url"
+              value={grpUrlInput}
+              onChange={(e) => setGrpUrlInput(e.target.value)}
+              placeholder="https://docs.google.com / figma.com"
               className={inputCls}
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Catatan Kelompok (opsional)", "Group Notes (optional)")}
+            </label>
+            <textarea
+              rows={2}
+              value={grpNotesInput}
+              onChange={(e) => setGrpNotesInput(e.target.value)}
+              placeholder={t(
+                "Target pengumpulan atau pembagian peran singkat",
+                "Submission target or brief role notes"
+              )}
+              className="w-full rounded-xl bg-slate-100 p-3 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
+            />
+          </div>
+          {grpCreateErr && (
+            <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+              {grpCreateErr}
+            </p>
+          )}
           <button
             type="submit"
             className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
           >
-            {t("Simpan Kelompok", "Save Group")}
+            {t("Buat Kelompok", "Create Group")}
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* ---------- MODAL: GABUNG KODE KELOMPOK ---------- */}
+      <BottomSheet
+        open={showJoinGroupModal}
+        onClose={() => setShowJoinGroupModal(false)}
+        title={t("Gabung Kelompok via Kode", "Join Group by Code")}
+        badge={t("Sinkron Sub-tugas & Progres", "Sync Subtasks & Progress")}
+      >
+        <form onSubmit={handleJoinGroup} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">
+              {t("Masukkan Kode Kelompok", "Enter Group Code")}
+            </label>
+            <input
+              type="text"
+              required
+              value={joinGroupCode}
+              onChange={(e) => setJoinGroupCode(e.target.value.toUpperCase())}
+              placeholder={t("Contoh: GRP-BMC4", "Example: GRP-BMC4")}
+              className={`${inputCls} font-mono uppercase tracking-wider`}
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 items-center">
+            <span className={`text-xs ${muted}`}>
+              {t("Kode demo:", "Demo codes:")}
+            </span>
+            {DEMO_GROUP_CODES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setJoinGroupCode(c)}
+                className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          {joinGroupMsg && (
+            <div
+              className={`rounded-xl p-3 text-xs font-semibold space-y-2.5 ${
+                joinGroupMsg.type === "ok"
+                  ? "bg-teal-50 dark:bg-teal-400/10 text-teal-brand dark:text-teal-400"
+                  : "bg-red-500/10 text-red-600 dark:text-red-400"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {joinGroupMsg.type === "ok" && (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>{joinGroupMsg.text}</span>
+              </div>
+              {joinGroupMsg.type === "ok" && joinGroupMsg.joinedGroupId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const gid = joinGroupMsg.joinedGroupId!;
+                    setShowJoinGroupModal(false);
+                    openGroupDetail(gid);
+                  }}
+                  className="h-9 w-full rounded-lg bg-teal-brand text-white text-xs font-semibold cursor-pointer"
+                >
+                  {t("Buka Kelompok Sekarang →", "Open Group Now →")}
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="h-11 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white font-semibold text-sm cursor-pointer"
+          >
+            {t("Gabung Kelompok", "Join Group")}
           </button>
         </form>
       </BottomSheet>
@@ -1411,13 +2091,286 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
         open={Boolean(selectedGroup)}
         onClose={() => {
           setSelectedGroupId(null);
+          setEditingGroup(false);
           setConfirmDeleteGroup(false);
         }}
-        title={selectedGroup?.name || t("Progres Kelompok", "Group Progress")}
-        badge={selectedGroup?.course}
+        title={selectedGroup?.name || t("Detail Kelompok", "Group Detail")}
+        badge={
+          selectedGroup
+            ? `${selectedGroup.course} · ${
+                (selectedGroup.code &&
+                  groupRegistry[selectedGroup.code]?.memberCount) ||
+                selectedGroup.memberCount
+              } ${t("anggota", "members")}`
+            : undefined
+        }
       >
         {selectedGroup && (
           <div className="space-y-4">
+            {/* Group Code + Edit Button Strip */}
+            <div className="rounded-xl bg-slate-100 dark:bg-zinc-900 p-3.5 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  {t("Kode Kelompok", "Group Code")}
+                </p>
+                <p className={`text-base font-mono font-extrabold ${accent}`}>
+                  {selectedGroup.code || "—"}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!editingGroup) {
+                      setEditGrpName(selectedGroup.name);
+                      setEditGrpCourse(selectedGroup.course);
+                      setEditGrpMembers(String(selectedGroup.memberCount));
+                      setEditGrpUrl(selectedGroup.workspaceUrl || "");
+                      setEditGrpNotes(selectedGroup.notes || "");
+                    }
+                    setEditingGroup((v) => !v);
+                  }}
+                  aria-label={t("Edit kelompok", "Edit group")}
+                  title={t("Edit kelompok", "Edit group")}
+                  className="grid size-9 place-items-center rounded-full bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 shadow-2xs cursor-pointer"
+                >
+                  <Pencil size={14} />
+                </button>
+                {selectedGroup.code && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyGroupCode(selectedGroup.code!)}
+                    className="h-9 px-3.5 rounded-full bg-white dark:bg-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  >
+                    {copiedGroupCode ? (
+                      <>
+                        <Check size={14} className={accent} />{" "}
+                        {t("Tersalin", "Copied")}
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} /> {t("Salin", "Copy")}
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Inline Edit Group Form */}
+            {editingGroup && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  updateStudyGroup(selectedGroup.id, {
+                    name: editGrpName,
+                    course: editGrpCourse,
+                    memberCount: Number(editGrpMembers) || selectedGroup.memberCount,
+                    workspaceUrl: editGrpUrl,
+                    notes: editGrpNotes,
+                  });
+                  setEditingGroup(false);
+                }}
+                className="rounded-xl border border-slate-200 dark:border-zinc-800 p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between">
+                  <p className={`text-xs font-bold ${accent}`}>
+                    {t("Edit Detail Kelompok", "Edit Group Details")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setEditingGroup(false)}
+                    className={`text-xs font-semibold ${muted} cursor-pointer`}
+                  >
+                    {t("Batal", "Cancel")}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={editGrpName}
+                  onChange={(e) => setEditGrpName(e.target.value)}
+                  placeholder={t("Nama kelompok", "Group name")}
+                  className={inputCls}
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={editGrpCourse}
+                    onChange={(e) => setEditGrpCourse(e.target.value)}
+                    placeholder={t("Mata kuliah", "Course")}
+                    className={`${inputCls} col-span-2`}
+                  />
+                  <input
+                    type="number"
+                    min={2}
+                    max={15}
+                    value={editGrpMembers}
+                    onChange={(e) => setEditGrpMembers(e.target.value)}
+                    aria-label={t("Jumlah anggota", "Member count")}
+                    className={inputCls}
+                  />
+                </div>
+                <input
+                  type="url"
+                  value={editGrpUrl}
+                  onChange={(e) => setEditGrpUrl(e.target.value)}
+                  placeholder={t(
+                    "Tautan kerja (Google Docs / Figma / Canva)",
+                    "Workspace link (Google Docs / Figma / Canva)"
+                  )}
+                  className={inputCls}
+                />
+                <textarea
+                  rows={2}
+                  value={editGrpNotes}
+                  onChange={(e) => setEditGrpNotes(e.target.value)}
+                  placeholder={t("Catatan kelompok", "Group notes")}
+                  className="w-full rounded-xl bg-slate-100 p-3 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
+                />
+                <button
+                  type="submit"
+                  className="h-10 w-full rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-xs font-semibold cursor-pointer"
+                >
+                  {t("Simpan Perubahan", "Save Changes")}
+                </button>
+              </form>
+            )}
+
+            {/* Workspace Link & Notes */}
+            {!editingGroup &&
+              (selectedGroup.workspaceUrl || selectedGroup.notes) && (
+                <div className="space-y-2">
+                  {selectedGroup.notes && (
+                    <p className={`text-xs leading-relaxed whitespace-pre-wrap ${muted}`}>
+                      {selectedGroup.notes}
+                    </p>
+                  )}
+                  {selectedGroup.workspaceUrl &&
+                    /^https?:\/\//i.test(selectedGroup.workspaceUrl) && (
+                      <a
+                        href={selectedGroup.workspaceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-400/10 dark:hover:bg-teal-400/15 text-xs font-semibold text-teal-brand dark:text-teal-400 transition-colors"
+                      >
+                        <ExternalLink size={14} />
+                        {t("Buka Dokumen Kerja Kelompok", "Open Group Workspace")}
+                      </a>
+                    )}
+                </div>
+              )}
+
+            {/* Subtasks Checklist */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  {t("Pembagian Tugas", "Subtask Checklist")} (
+                  {selectedGroup.subtasks?.filter((s) => s.done).length || 0}/
+                  {selectedGroup.subtasks?.length || 0})
+                </p>
+              </div>
+
+              {(selectedGroup.subtasks?.length || 0) === 0 ? (
+                <p className={`text-xs ${muted}`}>
+                  {t(
+                    "Tambahkan rincian sub-tugas anggota agar progres terhitung otomatis.",
+                    "Add member subtasks so progress calculates automatically."
+                  )}
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-200 dark:divide-zinc-800 rounded-xl border border-slate-200 dark:border-zinc-800 px-3">
+                  {(selectedGroup.subtasks || []).map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="flex items-center gap-2.5 py-2.5 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleStudyGroupSubtask(selectedGroup.id, sub.id)
+                        }
+                        aria-label={sub.title}
+                        className="shrink-0 cursor-pointer"
+                      >
+                        {sub.done ? (
+                          <span className="grid size-5 place-items-center rounded-full bg-teal-brand text-white">
+                            <Check size={12} strokeWidth={3} />
+                          </span>
+                        ) : (
+                          <span className="block size-5 rounded-full border-2 border-slate-300 dark:border-zinc-600" />
+                        )}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`font-semibold leading-snug ${
+                            sub.done
+                              ? `line-through ${muted}`
+                              : "text-slate-900 dark:text-zinc-100"
+                          }`}
+                        >
+                          {sub.title}
+                        </p>
+                        {sub.assignee && (
+                          <p className={`text-[11px] ${muted}`}>
+                            PIC: {sub.assignee}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          deleteStudyGroupSubtask(selectedGroup.id, sub.id)
+                        }
+                        aria-label={t("Hapus sub-tugas", "Remove subtask")}
+                        className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!subTitleInput.trim()) return;
+                  addStudyGroupSubtask(selectedGroup.id, {
+                    title: subTitleInput,
+                    assignee: subAssigneeInput,
+                  });
+                  setSubTitleInput("");
+                  setSubAssigneeInput("");
+                }}
+                className="flex gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={subTitleInput}
+                  onChange={(e) => setSubTitleInput(e.target.value)}
+                  placeholder={t("Tambah sub-tugas...", "Add subtask...")}
+                  className="h-10 flex-1 min-w-0 rounded-xl bg-slate-100 dark:bg-zinc-900 px-3 text-xs outline-none ring-teal-brand focus:ring-2"
+                />
+                <input
+                  type="text"
+                  value={subAssigneeInput}
+                  onChange={(e) => setSubAssigneeInput(e.target.value)}
+                  placeholder={t("PIC", "Assignee")}
+                  className="h-10 w-24 shrink-0 rounded-xl bg-slate-100 dark:bg-zinc-900 px-2.5 text-xs outline-none ring-teal-brand focus:ring-2"
+                />
+                <button
+                  type="submit"
+                  aria-label={t("Tambah sub-tugas", "Add subtask")}
+                  className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-brand text-white cursor-pointer"
+                >
+                  <Plus size={16} />
+                </button>
+              </form>
+            </div>
+
+            {/* Progress Bar / Manual Slider */}
             <div>
               <div className="flex items-center justify-between text-xs font-semibold mb-2">
                 <span>{t("Progres Pengerjaan", "Work Progress")}</span>
@@ -1425,28 +2378,45 @@ export function KelasTab({ onOpenTask }: { onOpenTask: (id: string) => void }) {
                   {selectedGroup.progress}%
                 </span>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={selectedGroup.progress}
-                onChange={(e) => {
-                  updateStudyGroupProgress(
-                    selectedGroup.id,
-                    Number(e.target.value)
-                  );
-                }}
-                className="w-full accent-[#0F766E]"
-              />
+              {(selectedGroup.subtasks?.length || 0) > 0 ? (
+                <>
+                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-teal-brand dark:bg-teal-400 transition-all"
+                      style={{ width: `${selectedGroup.progress}%` }}
+                    />
+                  </div>
+                  <p className={`mt-1.5 text-[11px] ${muted}`}>
+                    {t(
+                      "Otomatis dihitung dari checklist pembagian tugas di atas.",
+                      "Automatically calculated from the subtask checklist above."
+                    )}
+                  </p>
+                </>
+              ) : (
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={selectedGroup.progress}
+                  onChange={(e) => {
+                    updateStudyGroupProgress(
+                      selectedGroup.id,
+                      Number(e.target.value)
+                    );
+                  }}
+                  className="w-full accent-[#0F766E]"
+                />
+              )}
             </div>
 
             {confirmDeleteGroup ? (
               <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-red-700 dark:text-red-300">
                   {t(
-                    `Yakin ingin menghapus kelompok "${selectedGroup.name}"?`,
-                    `Are you sure you want to delete "${selectedGroup.name}"?`
+                    `Yakin ingin menghapus kelompok "${selectedGroup.name}" dari akunmu?`,
+                    `Are you sure you want to remove "${selectedGroup.name}" from your account?`
                   )}
                 </p>
                 <div className="flex gap-2">

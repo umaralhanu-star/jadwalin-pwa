@@ -11,7 +11,12 @@ import { TaskForm } from "../tabs/TaskForm";
 import styles from "./TaskDetails.module.css";
 
 type Undo = { id: string; previous: TaskStatus };
-type Props = { taskId: string | null; onClose: () => void };
+type Props = {
+  taskId: string | null;
+  onClose: () => void;
+  externalUndo?: Undo | null;
+  onClearExternalUndo?: () => void;
+};
 const muted = "text-slate-600 dark:text-zinc-400";
 const accent = "text-teal-brand dark:text-teal-400";
 const iconButton = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-slate-100 dark:bg-zinc-800";
@@ -65,25 +70,35 @@ function DueTime({ task }: { task: TaskItem }) {
   );
 }
 
-export function TaskDetails({ taskId, onClose }: Props) {
+export function TaskDetails({
+  taskId,
+  onClose,
+  externalUndo,
+  onClearExternalUndo,
+}: Props) {
   const { academicData, language, updateTaskStatus } = useApp();
   const [undo, setUndo] = useState<Undo | null>(null);
+  const activeUndo = undo || externalUndo || null;
   const task = academicData.tasks.find(item => item.id === taskId);
 
   useEffect(() => {
-    if (!undo) return;
-    const timer = window.setTimeout(() => setUndo(null), 5000);
+    if (!activeUndo) return;
+    const timer = window.setTimeout(() => {
+      setUndo(null);
+      onClearExternalUndo?.();
+    }, 5000);
     return () => window.clearTimeout(timer);
-  }, [undo]);
+  }, [activeUndo, onClearExternalUndo]);
 
   if (task) return (
     <TaskDialog key={task.id} task={task} onClose={onClose}
       onComplete={previous => {
+        onClearExternalUndo?.();
         setUndo({ id: task.id, previous });
         onClose();
       }} />
   );
-  if (!undo || !academicData.tasks.some(item => item.id === undo.id && item.status === "selesai")) return null;
+  if (!activeUndo || !academicData.tasks.some(item => item.id === activeUndo.id && item.status === "selesai")) return null;
 
   return (
     <div role="status" className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[65] flex w-[calc(100%-40px)] max-w-[390px] -translate-x-1/2 items-center gap-2 rounded-2xl bg-zinc-900 px-4 py-1 text-sm font-semibold text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-950">
@@ -91,8 +106,9 @@ export function TaskDetails({ taskId, onClose }: Props) {
       {tr(language, "Tugas selesai!", "Task completed!")}
       <button className="ml-auto min-h-11 cursor-pointer text-teal-300 dark:text-teal-800"
         onClick={() => {
-          updateTaskStatus(undo.id, undo.previous);
+          updateTaskStatus(activeUndo.id, activeUndo.previous);
           setUndo(null);
+          onClearExternalUndo?.();
         }}>
         {tr(language, "Urungkan", "Undo")}
       </button>

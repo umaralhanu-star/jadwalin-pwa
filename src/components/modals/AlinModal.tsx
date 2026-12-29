@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowRight,
   CheckCircle2,
   ChevronLeft,
   ImagePlus,
@@ -14,15 +15,18 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
-import { localDate } from "@/lib/schedule";
+import { localDate, nextDate } from "@/lib/schedule";
 import { ScheduleReview, type ScheduleDraft } from "../schedule/ScheduleReview";
 import { toLocalDatetimeInput } from "@/lib/dateUtils";
 import { tr } from "@/lib/i18n";
+import { safeReadJSON, safeWriteJSON, STORAGE_KEYS } from "@/lib/storage";
 
 
 interface AlinModalProps {
   open: boolean;
   onClose: () => void;
+  onNavigateToTasks?: () => void;
+  onNavigateToSchedule?: (date?: string) => void;
 }
 
 interface ExtractedTaskDraft {
@@ -41,6 +45,7 @@ interface ChatMessage {
   taskDraft?: ExtractedTaskDraft;
   scheduleDrafts?: ScheduleDraft[];
   savedLabel?: string;
+  savedAction?: { type: "tugas" } | { type: "jadwal"; date?: string };
 }
 
 const STARTER_PROMPTS_ID = [
@@ -105,7 +110,12 @@ function compressImageForAlin(
   });
 }
 
-export function AlinModal({ open, onClose }: AlinModalProps) {
+export function AlinModal({
+  open,
+  onClose,
+  onNavigateToTasks,
+  onNavigateToSchedule,
+}: AlinModalProps) {
   useBackHandler(open, onClose, 100);
   const { currentUser, academicData, language, addTask } = useApp();
 
@@ -117,6 +127,39 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
   const [loading, setLoading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
+  const hydratedUserRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      hydratedUserRef.current = null;
+      setMessages([]);
+      return;
+    }
+    const chatKey = `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`;
+    const stored = safeReadJSON<ChatMessage[]>(chatKey, []);
+    hydratedUserRef.current = currentUser.id;
+    setMessages(stored);
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (!currentUser?.id || hydratedUserRef.current !== currentUser.id) return;
+    const chatKey = `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`;
+    const compact: ChatMessage[] = messages.slice(-40).map((m) => ({
+      id: m.id,
+      role: m.role,
+      text: m.text,
+      savedLabel: m.savedLabel,
+      savedAction: m.savedAction,
+    }));
+    safeWriteJSON(chatKey, compact);
+  }, [messages, currentUser?.id]);
+
+  useEffect(() => {
+    const handleExternalReset = () => setMessages([]);
+    window.addEventListener("jadwalin:alin-reset", handleExternalReset);
+    return () =>
+      window.removeEventListener("jadwalin:alin-reset", handleExternalReset);
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -149,6 +192,11 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
     setMessages([]);
     setInput("");
     clearImage();
+    if (currentUser?.id && typeof window !== "undefined") {
+      window.localStorage.removeItem(
+        `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`
+      );
+    }
   };
 
   const handleSend = async (customText?: string) => {
@@ -162,7 +210,13 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
     const userMsg: ChatMessage = {
       id: `u_${Date.now()}`,
       role: "user",
-      text: textToSend || "Tolong ekstrak info dari gambar ini.",
+      text:
+        textToSend ||
+        tr(
+          language,
+          "Tolong ekstrak info dari gambar ini.",
+          "Please extract the information from this image."
+        ),
       imagePreview: currentPreview || undefined,
     };
 
@@ -208,6 +262,13 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
               name: c.name,
               role: c.role,
             })),
+            events: academicData.events.map((e) => ({
+              title: e.title,
+              startDate: e.startDate,
+              endDate: e.endDate,
+              category: e.category,
+              suspendClasses: e.suspendClasses,
+            })),
           },
         }),
       });
@@ -228,8 +289,10 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
 
       if (data.intent === "ADD_TASK" && data.task) {
         aiMsg.taskDraft = {
-          title: data.task.title || "Tugas Baru",
-          course: data.task.course || "Mata Kuliah Umum",
+          title: data.task.title || tr(language, "Tugas Baru", "New Task"),
+          course:
+            data.task.course ||
+            tr(language, "Mata Kuliah Umum", "General Course"),
           deadline: toLocalDatetimeInput(data.task.deadline),
           description: data.task.description || data.task.notes || "",
           elenaUrl: data.task.elenaUrl || "https://elena.nurulfikri.ac.id",
@@ -276,8 +339,10 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
 
   const saveMsgTask = (msgId: string, draft: ExtractedTaskDraft) => {
     addTask({
-      title: draft.title.trim() || "Tugas Baru",
-      course: draft.course.trim() || "Mata Kuliah Umum",
+      title: draft.title.trim() || tr(language, "Tugas Baru", "New Task"),
+      course:
+        draft.course.trim() ||
+        tr(language, "Mata Kuliah Umum", "General Course"),
       deadline: new Date(draft.deadline).toISOString(),
       status: "belum_mulai",
       elenaUrl: draft.elenaUrl.trim() || "https://elena.nurulfikri.ac.id",
@@ -294,6 +359,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 `Tugas "${draft.title}" tersimpan ke tab Tugas.`,
                 `Task "${draft.title}" saved to Tasks.`
               ),
+              savedAction: { type: "tugas" },
             }
           : m
       )
@@ -316,7 +382,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Kembali"
+                aria-label={tr(language, "Kembali", "Back")}
                 className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-zinc-200 cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5" />
@@ -337,7 +403,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
               <button
                 type="button"
                 onClick={handleResetChat}
-                title="Obrolan baru"
+                title={tr(language, "Obrolan baru", "New chat")}
                 className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] text-xs font-semibold text-slate-600 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> {tr(language, "Baru", "New")}
@@ -404,9 +470,41 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                         </div>
 
                         {msg.savedLabel && (
-                          <div className="rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 px-3 py-2 text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>{msg.savedLabel}</span>
+                          <div className="rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 px-3 py-2.5 text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>{msg.savedLabel}</span>
+                            </span>
+                            {msg.savedAction?.type === "tugas" && onNavigateToTasks && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onNavigateToTasks();
+                                }}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0D655E] cursor-pointer"
+                              >
+                                {tr(language, "Lihat di Tugas", "View in Tasks")}
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            )}
+                            {msg.savedAction?.type === "jadwal" && onNavigateToSchedule && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const targetDate =
+                                    msg.savedAction?.type === "jadwal"
+                                      ? msg.savedAction.date
+                                      : undefined;
+                                  onClose();
+                                  onNavigateToSchedule(targetDate);
+                                }}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0D655E] cursor-pointer"
+                              >
+                                {tr(language, "Buka di Jadwal", "Open in Schedule")}
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            )}
                           </div>
                         )}
 
@@ -473,10 +571,54 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                           </form>
                         )}
 
-                        {msg.scheduleDrafts && <ScheduleReview rows={msg.scheduleDrafts} done={n=>{
-                          setMessages(prev=>prev.map(m=>m.id===msg.id ? {...m,scheduleDrafts:undefined,
-                            savedLabel:n ? tr(language,n+" agenda disimpan.",n+" entries saved.") : tr(language,"Draf dibatalkan.","Draft discarded.")} : m));
-                        }}/>}
+                        {msg.scheduleDrafts && (
+                          <ScheduleReview
+                            rows={msg.scheduleDrafts}
+                            done={(n) => {
+                              const firstDraft = msg.scheduleDrafts?.[0];
+                              const targetDate =
+                                firstDraft?.date ||
+                                (firstDraft?.day
+                                  ? nextDate(
+                                      {
+                                        id: "",
+                                        day: firstDraft.day,
+                                        course: "",
+                                        startTime: "08:00",
+                                        endTime: "09:00",
+                                        room: "",
+                                        type: "Kuliah",
+                                      },
+                                      localDate()
+                                    ) || undefined
+                                  : undefined);
+                              setMessages((prev) =>
+                                prev.map((m) =>
+                                  m.id === msg.id
+                                    ? {
+                                        ...m,
+                                        scheduleDrafts: undefined,
+                                        savedLabel: n
+                                          ? tr(
+                                              language,
+                                              n + " agenda disimpan.",
+                                              n + " entries saved."
+                                            )
+                                          : tr(
+                                              language,
+                                              "Draf dibatalkan.",
+                                              "Draft discarded."
+                                            ),
+                                        savedAction: n
+                                          ? { type: "jadwal", date: targetDate }
+                                          : undefined,
+                                      }
+                                    : m
+                                )
+                              );
+                            }}
+                          />
+                        )}
                       </div>
                     )}
                   </div>
@@ -507,7 +649,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 <button
                   type="button"
                   onClick={clearImage}
-                  aria-label="Hapus gambar"
+                  aria-label={tr(language, "Hapus gambar", "Remove image")}
                   className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-zinc-900 text-white flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -526,7 +668,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                aria-label="Lampirkan gambar"
+                aria-label={tr(language, "Lampirkan gambar", "Attach image")}
                 className="h-11 w-11 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] text-slate-600 dark:text-zinc-300 hover:text-[#0F766E] dark:hover:text-[#14B8A6] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <ImagePlus className="w-5 h-5" />
@@ -554,7 +696,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 type="button"
                 disabled={loading || (!input.trim() && !imageBase64)}
                 onClick={() => handleSend()}
-                aria-label="Kirim pesan"
+                aria-label={tr(language, "Kirim pesan", "Send message")}
                 className="h-11 w-11 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
               >
                 <Send className="w-4 h-4" />

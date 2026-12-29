@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { WEEKDAYS } from "@/lib/dateUtils";
 import { dayName, localDate, shift } from "@/lib/schedule";
-import { DayName, ExamType } from "@/types/jadwalin";
+import { DayName, ExamType, Language } from "@/types/jadwalin";
+import { getDayLabel } from "@/lib/i18n";
 
 interface HistoryTurn {
   role: "user" | "model";
@@ -32,6 +33,13 @@ interface AlinRequestBody {
       room: string;
     }[];
     classes?: { code: string; name: string; role: string }[];
+    events?: {
+      title: string;
+      startDate: string;
+      endDate: string;
+      category: string;
+      suspendClasses?: boolean;
+    }[];
   };
 }
 
@@ -62,30 +70,58 @@ interface AlinParsedResponse {
 
 const VALID_DAYS = WEEKDAYS;
 
+const EN_DAY_MAP: Record<string, DayName> = {
+  monday: "Senin",
+  tuesday: "Selasa",
+  wednesday: "Rabu",
+  thursday: "Kamis",
+  friday: "Jumat",
+  saturday: "Sabtu",
+  sunday: "Minggu",
+};
+
 function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
+  const isEn = body.language === "en";
+  const lang: Language = isEn ? "en" : "id";
   const text = (body.message || "").trim();
   const lower = text.toLowerCase();
   const now = body.nowIso ? new Date(body.nowIso) : new Date();
   const tasks = body.context?.tasks || [];
   const schedules = body.context?.schedules || [];
-  const userName = body.context?.userName || "kamu";
+  const events = body.context?.events || [];
+  const userName = body.context?.userName || (isEn ? "you" : "kamu");
 
-  if (body.imageBase64 || (/\b(uas|uts|ujian|susulan|akademik)\b/i.test(text) && /(catat|tambah|buat|simpan)/i.test(text))) {
-    return { intent:"CHAT", mode:"local_fallback", reply: body.language==="en"
-      ? "I can't extract that schedule right now. Please try again later or add it manually in Schedule."
-      : "Alin belum bisa membaca data ini sekarang. Coba lagi nanti atau tambahkan secara manual di Jadwal." };
+  if (
+    body.imageBase64 ||
+    (/\b(uas|uts|ujian|susulan|akademik|exam|academic)\b/i.test(text) &&
+      /(catat|tambah|buat|simpan|add|record|save|create)/i.test(text))
+  ) {
+    return {
+      intent: "CHAT",
+      mode: "local_fallback",
+      reply: isEn
+        ? "I can't extract that schedule right now. Please try again later or add it manually in Schedule."
+        : "Alin belum bisa membaca data ini sekarang. Coba lagi nanti atau tambahkan secara manual di Jadwal.",
+    };
   }
-  // Explicit task creation keywords
+
+  // Explicit task creation keywords (ID + EN)
   const wantsAddTask =
-    /(catat|tambah|buat|simpan|kumpulin|kumpulkan|ingatkan|deadline|tugas baru)/i.test(
+    /(catat|tambah|buat|simpan|kumpulin|kumpulkan|ingatkan|deadline|tugas baru|submit|add task|save task|remind me|assignment due)/i.test(
       lower
     );
 
-  // Explicit schedule creation keywords
-  const matchedDay = VALID_DAYS.find((d) => lower.includes(d.toLowerCase()));
+  // Explicit schedule creation keywords (ID + EN)
+  const matchedIdDay = VALID_DAYS.find((d) => lower.includes(d.toLowerCase()));
+  const matchedEnEntry = Object.entries(EN_DAY_MAP).find(([en]) =>
+    lower.includes(en)
+  );
+  const matchedDay = matchedIdDay || matchedEnEntry?.[1];
   const wantsAddSchedule =
     Boolean(matchedDay) &&
-    /(setiap|ruang|lab|tambah jadwal|catat jadwal|masukkan jadwal)/i.test(lower);
+    /(setiap|ruang|lab|tambah jadwal|catat jadwal|masukkan jadwal|every|room|add class|add schedule)/i.test(
+      lower
+    );
 
   if (wantsAddSchedule && matchedDay) {
     const timeMatch = text.match(/(\d{1,2})[:.](\d{2})/);
@@ -95,21 +131,30 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
     const endH = Math.min(22, startH + 2);
     const endTime = `${String(endH).padStart(2, "0")}:${String(startM).padStart(2, "0")}`;
 
-    const roomMatch = text.match(/(?:di\s+)?((?:ruang|lab)\s+[a-z0-9.-]+)/i);
-    const room = roomMatch ? roomMatch[1].trim() : "Ruang Kuliah";
+    const roomMatch = text.match(/(?:di\s+|in\s+|at\s+)?((?:ruang|room|lab)\s+[a-z0-9.-]+)/i);
+    const room = roomMatch
+      ? roomMatch[1].trim()
+      : isEn
+      ? "Classroom"
+      : "Ruang Kuliah";
 
     const courseGuess =
       text
-        .replace(/setiap|hari|senin|selasa|rabu|kamis|jumat|jam|pukul|ada|kuliah|jadwal|tambah|catat/gi, "")
+        .replace(
+          /setiap|hari|senin|selasa|rabu|kamis|jumat|sabtu|minggu|monday|tuesday|wednesday|thursday|friday|saturday|sunday|every|day|at|on|jam|pukul|ada|kuliah|jadwal|tambah|catat|add|schedule|class/gi,
+          ""
+        )
         .replace(/\d{1,2}[:.]\d{2}/g, "")
-        .replace(/(?:di\s+)?(?:ruang|lab)\s+[a-z0-9.-]+/gi, "")
+        .replace(/(?:di\s+|in\s+|at\s+)?(?:ruang|room|lab)\s+[a-z0-9.-]+/gi, "")
         .replace(/\s+/g, " ")
-        .trim() || "Mata Kuliah Baru";
+        .trim() || (isEn ? "New Course" : "Mata Kuliah Baru");
 
     return {
       intent: "ADD_SCHEDULE",
       mode: "local_fallback",
-      reply: "Siap, ini draf jadwal kuliah yang saya tangkap. Cek dulu ya sebelum disimpan.",
+      reply: isEn
+        ? "Here is the class schedule draft I captured. Please review it before saving."
+        : "Siap, ini draf jadwal kuliah yang saya tangkap. Cek dulu ya sebelum disimpan.",
       schedules: [
         {
           day: matchedDay,
@@ -117,7 +162,10 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
           startTime,
           endTime,
           room,
-          type: lower.includes("lab") || lower.includes("praktikum") ? "Praktikum" : "Kuliah",
+          type:
+            lower.includes("lab") || lower.includes("praktikum") || lower.includes("practicum")
+              ? "Praktikum"
+              : "Kuliah",
         },
       ],
     };
@@ -125,13 +173,13 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
 
   if (wantsAddTask && !lower.includes("?")) {
     const targetDate = new Date(now);
-    if (lower.includes("besok")) {
+    if (lower.includes("besok") || lower.includes("tomorrow")) {
       targetDate.setDate(now.getDate() + 1);
-    } else if (lower.includes("lusa")) {
+    } else if (lower.includes("lusa") || lower.includes("day after tomorrow")) {
       targetDate.setDate(now.getDate() + 2);
     } else if (matchedDay) {
-      const targetIdx = VALID_DAYS.indexOf(matchedDay) + 1;
-      let diff = targetIdx - now.getDay();
+      const targetJsDay = (VALID_DAYS.indexOf(matchedDay) + 1) % 7;
+      let diff = targetJsDay - now.getDay();
       if (diff <= 0) diff += 7;
       targetDate.setDate(now.getDate() + diff);
     } else {
@@ -147,18 +195,25 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
 
     const cleanTitle = text
       ? text
-          .replace(/kumpulin|kumpulkan|tolong|catat|tambah|tugas|deadline|besok|lusa|jam\s+\d{1,2}[:.]\d{2}|pukul\s+\d{1,2}[:.]\d{2}/gi, "")
+          .replace(
+            /kumpulin|kumpulkan|tolong|catat|tambah|tugas|deadline|besok|lusa|submit|please|add|task|assignment|tomorrow|at\s+\d{1,2}[:.]\d{2}|jam\s+\d{1,2}[:.]\d{2}|pukul\s+\d{1,2}[:.]\d{2}/gi,
+            ""
+          )
           .replace(/\s+/g, " ")
           .trim()
+      : isEn
+      ? "Task from Screenshot"
       : "Tugas dari Screenshot";
 
     return {
       intent: "ADD_TASK",
       mode: "local_fallback",
-      reply: "Siap! Saya sudah siapkan draf tugasnya. Cek atau edit dulu sebelum disimpan ya.",
+      reply: isEn
+        ? "Got it! I prepared a task draft for you. Review or edit it before saving."
+        : "Siap! Saya sudah siapkan draf tugasnya. Cek atau edit dulu sebelum disimpan ya.",
       task: {
-        title: cleanTitle ? cleanTitle.slice(0, 60) : "Tugas Baru",
-        course: "Mata Kuliah Umum",
+        title: cleanTitle ? cleanTitle.slice(0, 60) : isEn ? "New Task" : "Tugas Baru",
+        course: isEn ? "General Course" : "Mata Kuliah Umum",
         deadline: targetDate.toISOString(),
         elenaUrl: "https://elena.nurulfikri.ac.id",
         description: text || undefined,
@@ -166,8 +221,39 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
     };
   }
 
+  // Academic calendar context questions in fallback mode
+  if (/\b(krs|uts|uas|yudisium|kalender|akademik|libur|academic|semester|holiday)\b/i.test(lower)) {
+    const today = body.today || localDate(now);
+    const upcomingEvents = events
+      .filter((e) => e.endDate >= today)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+      .slice(0, 3);
+    if (upcomingEvents.length > 0) {
+      const summary = upcomingEvents
+        .map((e) =>
+          e.startDate === e.endDate
+            ? `${e.title} (${e.startDate})`
+            : `${e.title} (${e.startDate} – ${e.endDate})`
+        )
+        .join("; ");
+      return {
+        intent: "CHAT",
+        mode: "local_fallback",
+        reply: isEn
+          ? `Upcoming academic calendar events: ${summary}.`
+          : `Agenda kalender akademik terdekat: ${summary}.`,
+      };
+    }
+  }
+
   // Academic context questions in fallback mode
-  if (lower.includes("tugas") || lower.includes("mepet")) {
+  if (
+    lower.includes("tugas") ||
+    lower.includes("mepet") ||
+    lower.includes("task") ||
+    lower.includes("assignment") ||
+    lower.includes("due")
+  ) {
     const active = tasks
       .filter((t) => t.status !== "selesai")
       .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime());
@@ -175,11 +261,13 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
       return {
         intent: "CHAT",
         mode: "local_fallback",
-        reply: `Semua tugas ${userName} sudah selesai atau belum ada tugas aktif saat ini.`,
+        reply: isEn
+          ? `All of your tasks are completed or you don't have any active tasks right now.`
+          : `Semua tugas ${userName} sudah selesai atau belum ada tugas aktif saat ini.`,
       };
     }
     const top = active[0];
-    const dl = new Intl.DateTimeFormat("id-ID", {
+    const dl = new Intl.DateTimeFormat(isEn ? "en-US" : "id-ID", {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -189,21 +277,41 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
     return {
       intent: "CHAT",
       mode: "local_fallback",
-      reply: `Ada ${active.length} tugas aktif. Yang paling dekat adalah "${top.title}" (${top.course}) dengan deadline ${dl}.`,
+      reply: isEn
+        ? `You have ${active.length} active task(s). The soonest is "${top.title}" (${top.course}), due ${dl}.`
+        : `Ada ${active.length} tugas aktif. Yang paling dekat adalah "${top.title}" (${top.course}) dengan deadline ${dl}.`,
     };
   }
 
-  if (lower.includes("jadwal") || lower.includes("kuliah")) {
+  if (
+    lower.includes("jadwal") ||
+    lower.includes("kuliah") ||
+    lower.includes("schedule") ||
+    lower.includes("class")
+  ) {
     const today = body.today || localDate(now);
     const targetDay = matchedDay || dayName(today);
-    const key = shift(today,(VALID_DAYS.indexOf(targetDay)-VALID_DAYS.indexOf(dayName(today))+7)%7);
-    const dayItems = schedules.filter(s=>s.date ? s.date===key : !s.exam && s.day===targetDay &&
-      (!s.from || key>=s.from) && (!s.until || key<=s.until) && !s.exceptions?.includes(key));
+    const dayDisplay = getDayLabel(targetDay, lang);
+    const key = shift(
+      today,
+      (VALID_DAYS.indexOf(targetDay) - VALID_DAYS.indexOf(dayName(today)) + 7) % 7
+    );
+    const dayItems = schedules.filter((s) =>
+      s.date
+        ? s.date === key
+        : !s.exam &&
+          s.day === targetDay &&
+          (!s.from || key >= s.from) &&
+          (!s.until || key <= s.until) &&
+          !s.exceptions?.includes(key)
+    );
     if (dayItems.length === 0) {
       return {
         intent: "CHAT",
         mode: "local_fallback",
-        reply: `Tidak ada jadwal kuliah tercatat pada hari ${targetDay}.`,
+        reply: isEn
+          ? `No classes scheduled on ${dayDisplay}.`
+          : `Tidak ada jadwal kuliah tercatat pada hari ${dayDisplay}.`,
       };
     }
     const list = dayItems
@@ -212,14 +320,18 @@ function runLocalFallback(body: AlinRequestBody): AlinParsedResponse {
     return {
       intent: "CHAT",
       mode: "local_fallback",
-      reply: `Jadwal hari ${targetDay}: ${list}.`,
+      reply: isEn
+        ? `Schedule for ${dayDisplay}: ${list}.`
+        : `Jadwal hari ${dayDisplay}: ${list}.`,
     };
   }
 
   return {
     intent: "CHAT",
     mode: "local_fallback",
-    reply: `Halo ${userName}! Saat ini saya sedang di mode cadangan lokal (tanpa koneksi Gemini). Coba lagi sebentar atau pastikan GEMINI_API_KEY aktif agar saya bisa menjawab pertanyaan umum juga.`,
+    reply: isEn
+      ? `Hi ${userName}! I'm currently running in local fallback mode (offline from Gemini). Please try again shortly or make sure GEMINI_API_KEY is configured so I can answer general questions too.`
+      : `Halo ${userName}! Saat ini saya sedang di mode cadangan lokal (tanpa koneksi Gemini). Coba lagi sebentar atau pastikan GEMINI_API_KEY aktif agar saya bisa menjawab pertanyaan umum juga.`,
   };
 }
 
@@ -238,11 +350,13 @@ export async function POST(req: NextRequest) {
 
   const nowIso = body.nowIso || new Date().toISOString();
   const contextSummary = JSON.stringify({
-    nowIso, today:body.today,
+    nowIso,
+    today: body.today,
     userName: body.context?.userName || "Mahasiswa",
     tasks: (body.context?.tasks || []).slice(0, 20),
     schedules: (body.context?.schedules || []).slice(0, 25),
     classes: (body.context?.classes || []).slice(0, 10),
+    events: (body.context?.events || []).slice(0, 35),
   });
 
   const isEnglish = body.language === "en";
