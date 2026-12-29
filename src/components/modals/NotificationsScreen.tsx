@@ -17,6 +17,8 @@ import {
   formatDeadlineRelative,
   getRealTodayDayName,
 } from "@/lib/dateUtils";
+import { getDayLabel, tr } from "@/lib/i18n";
+import { Language } from "@/types/jadwalin";
 
 interface NotificationsScreenProps {
   open: boolean;
@@ -36,14 +38,14 @@ interface NotifItem {
   createdAt?: string;
 }
 
-function formatTimeAgo(iso: string): string {
+function formatTimeAgo(iso: string, lang: Language): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.max(1, Math.floor(diffMs / 60000));
-  if (mins < 60) return `${mins} mnt lalu`;
+  if (mins < 60) return lang === "en" ? `${mins}m ago` : `${mins} mnt lalu`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} jam lalu`;
+  if (hrs < 24) return lang === "en" ? `${hrs}h ago` : `${hrs} jam lalu`;
   const days = Math.floor(hrs / 24);
-  return `${days} hari lalu`;
+  return lang === "en" ? `${days}d ago` : `${days} hari lalu`;
 }
 
 export function NotificationsScreen({
@@ -58,6 +60,7 @@ export function NotificationsScreen({
     markAllNotifsRead,
     setActiveTab,
     timeFormat,
+    language,
   } = useApp();
 
   const [filter, setFilter] = useState<NotifCategory>("all");
@@ -73,7 +76,7 @@ export function NotificationsScreen({
         category: "kelas",
         title: ann.title,
         subtitle: ann.message,
-        meta: `${ann.authorName} · ${formatTimeAgo(ann.createdAt)}`,
+        meta: `${ann.authorName} · ${formatTimeAgo(ann.createdAt, language)}`,
         badge: ann.classCode,
         urgent: ann.priority === "penting",
         createdAt: ann.createdAt,
@@ -88,13 +91,15 @@ export function NotificationsScreen({
           new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
       );
     for (const t of activeTasks) {
-      const dl = formatDeadlineRelative(t.deadline, timeFormat);
+      const dl = formatDeadlineRelative(t.deadline, timeFormat, language);
       list.push({
         id: `dl_${t.id}`,
         category: "deadline",
         title: t.title,
-        subtitle: `${t.course} · Deadline ${dl.label}, ${dl.timeText}`,
-        meta: dl.isUrgent ? "Mendesak" : "Pengingat Tugas",
+        subtitle: `${t.course} · ${tr(language, "Deadline", "Due")} ${dl.label}, ${dl.timeText}`,
+        meta: dl.isUrgent
+          ? tr(language, "Mendesak", "Urgent")
+          : tr(language, "Pengingat Tugas", "Task Reminder"),
         badge: dl.label,
         urgent: dl.isUrgent,
       });
@@ -112,13 +117,13 @@ export function NotificationsScreen({
         category: "jadwal",
         title: s.course,
         subtitle: `${s.room} · ${startLabel} – ${endLabel}${timeFormat === "24h" ? " WIB" : ""}`,
-        meta: `Jadwal ${todayName}`,
+        meta: `${tr(language, "Jadwal", "Schedule")} ${getDayLabel(todayName!, language)}`,
         badge: startLabel,
       });
     }
 
     return list;
-  }, [academicData, myClassAnnouncements, todayName, timeFormat]);
+  }, [academicData, myClassAnnouncements, todayName, timeFormat, language]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return items;
@@ -153,14 +158,16 @@ export function NotificationsScreen({
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <h1 className="text-base font-bold tracking-tight">Notifikasi</h1>
+              <h1 className="text-base font-bold tracking-tight">
+                {tr(language, "Notifikasi", "Notifications")}
+              </h1>
               <button
                 type="button"
                 onClick={markAllNotifsRead}
-                title="Tandai semua dibaca"
+                title={tr(language, "Tandai semua dibaca", "Mark all as read")}
                 className="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1 cursor-pointer"
               >
-                <CheckCheck className="w-3.5 h-3.5" /> Dibaca
+                <CheckCheck className="w-3.5 h-3.5" /> {tr(language, "Dibaca", "Read")}
               </button>
             </div>
 
@@ -168,10 +175,10 @@ export function NotificationsScreen({
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
               {(
                 [
-                  { id: "all", label: "Semua" },
-                  { id: "kelas", label: "Kelas" },
-                  { id: "deadline", label: "Deadline" },
-                  { id: "jadwal", label: "Jadwal" },
+                  { id: "all", label: tr(language, "Semua", "All") },
+                  { id: "kelas", label: tr(language, "Kelas", "Classes") },
+                  { id: "deadline", label: tr(language, "Deadline", "Deadlines") },
+                  { id: "jadwal", label: tr(language, "Jadwal", "Schedule") },
                 ] as { id: NotifCategory; label: string }[]
               ).map((tab) => {
                 const active = filter === tab.id;
@@ -204,10 +211,15 @@ export function NotificationsScreen({
                 <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-400 dark:text-zinc-500 mb-3">
                   <Bell className="w-5 h-5" />
                 </div>
-                <p className="text-sm font-bold">Belum ada notifikasi</p>
+                <p className="text-sm font-bold">
+                  {tr(language, "Belum ada notifikasi", "No notifications yet")}
+                </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                  Pengumuman dari Admin Kelas, pengingat jadwal, dan deadline
-                  tugas akan muncul di sini.
+                  {tr(
+                    language,
+                    "Pengumuman dari Admin Kelas, pengingat jadwal, dan deadline tugas akan muncul di sini.",
+                    "Class admin announcements, schedule reminders, and task deadlines will appear here."
+                  )}
                 </p>
               </div>
             ) : (

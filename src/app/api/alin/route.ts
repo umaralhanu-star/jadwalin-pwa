@@ -11,6 +11,7 @@ interface AlinRequestBody {
   imageBase64?: string;
   imageMimeType?: string;
   nowIso?: string;
+  language?: "id" | "en";
   history?: HistoryTurn[];
   context?: {
     userName?: string;
@@ -229,8 +230,13 @@ export async function POST(req: NextRequest) {
     classes: (body.context?.classes || []).slice(0, 10),
   });
 
+  const isEnglish = body.language === "en";
   const systemInstructionText = `Kamu adalah Alin, asisten AI yang cerdas, ramah, luwes, dan natural di aplikasi mahasiswa bernama Jadwalin.
-Gunakan bahasa Indonesia yang santai tapi rapi dan jelas (tanpa emoji berlebihan).
+${
+  isEnglish
+    ? "WAJIB balas pengguna dalam bahasa Inggris (English) yang santai, jelas, dan natural."
+    : "Gunakan bahasa Indonesia yang santai tapi rapi dan jelas (tanpa emoji berlebihan)."
+}
 
 Kamu BISA menjawab SEGALA jenis pertanyaan — baik pengetahuan umum (mis. sains, teknologi, pertanyaan santai seperti "apakah kucing bisa terbang?"), membantu menjelaskan materi kuliah, brainstorming ide tugas, tips belajar, MAUPUN pertanyaan spesifik tentang jadwal, tugas, dan kelas milik pengguna.
 

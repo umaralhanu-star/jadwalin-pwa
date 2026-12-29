@@ -30,6 +30,8 @@ import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useBackHandler } from "@/lib/backNavigation";
 import { getRealTodayDayName } from "@/lib/dateUtils";
+import { getWaLeadTimeShort, tr } from "@/lib/i18n";
+import { Language } from "@/types/jadwalin";
 
 interface ProfilTabProps {
   onOpenWaModal: () => void;
@@ -72,6 +74,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     setThemeMode,
     timeFormat,
     setTimeFormat,
+    language,
+    setLanguage,
     setActiveTab,
     updateCurrentUserProfile,
     changePassword,
@@ -90,6 +94,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [showFaqModal, setShowFaqModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   // Edit profile state
   const [editName, setEditName] = useState(currentUser?.name || "");
@@ -183,10 +188,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
   const providerLabel =
     currentUser?.authProvider === "google_sim"
-      ? "Google (Simulasi Pameran)"
+      ? tr(language, "Google (Simulasi Pameran)", "Google (Demo Simulation)")
       : currentUser?.authProvider === "whatsapp_sim"
-      ? "WhatsApp (Simulasi Pameran)"
-      : "Email & Kata Sandi";
+      ? tr(language, "WhatsApp (Simulasi Pameran)", "WhatsApp (Demo Simulation)")
+      : tr(language, "Email & Kata Sandi", "Email & Password");
 
   /* ---------- Sub-screen 1: Akun Saya (Lengkap) ---------- */
   if (subView === "account") {
@@ -202,14 +207,14 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-            Akun Saya
+            {tr(language, "Akun Saya", "My Account")}
           </h1>
           <button
             type="button"
             onClick={openEdit}
             className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] cursor-pointer"
           >
-            Edit
+            {tr(language, "Edit", "Edit")}
           </button>
         </div>
 
@@ -240,7 +245,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           <div className="divide-y divide-slate-100 dark:divide-white/[0.06] text-xs">
             <div className="py-2.5 flex justify-between gap-2">
               <span className="text-slate-400 dark:text-zinc-500">
-                Program Studi
+                {tr(language, "Program Studi", "Major")}
               </span>
               <span className="font-semibold text-right">
                 {currentUser?.major}
@@ -254,15 +259,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             </div>
             <div className="py-2.5 flex justify-between gap-2">
               <span className="text-slate-400 dark:text-zinc-500">
-                WhatsApp Reminder
+                {tr(language, "WhatsApp Reminder", "WhatsApp Reminder")}
               </span>
               <span className="font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-                {currentUser?.waNumber || "Belum dihubungkan"}
+                {currentUser?.waNumber || tr(language, "Belum dihubungkan", "Not connected")}
               </span>
             </div>
             <div className="py-2.5 flex justify-between gap-2">
               <span className="text-slate-400 dark:text-zinc-500">
-                Metode Masuk
+                {tr(language, "Metode Masuk", "Sign-In Method")}
               </span>
               <span className="font-semibold">{providerLabel}</span>
             </div>
@@ -273,7 +278,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] p-4 space-y-3">
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            <h2 className="text-sm font-bold">Sandi &amp; Keamanan</h2>
+            <h2 className="text-sm font-bold">
+              {tr(language, "Sandi & Keamanan", "Password & Security")}
+            </h2>
           </div>
 
           <form onSubmit={handleChangePassword} className="space-y-2.5">
@@ -283,7 +290,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 required
                 value={oldPass}
                 onChange={(e) => setOldPass(e.target.value)}
-                placeholder="Kata sandi saat ini"
+                placeholder={tr(language, "Kata sandi saat ini", "Current password")}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-zinc-900 text-xs"
               />
             )}
@@ -292,7 +299,11 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               required
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
-              placeholder="Kata sandi baru (min. 6 karakter)"
+              placeholder={tr(
+                language,
+                "Kata sandi baru (min. 6 karakter)",
+                "New password (min. 6 chars)"
+              )}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-zinc-900 text-xs"
             />
             {passMsg && (
@@ -311,13 +322,16 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               type="submit"
               className="w-full py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
             >
-              Perbarui Kata Sandi
+              {tr(language, "Perbarui Kata Sandi", "Update Password")}
             </button>
           </form>
 
           <p className="text-[11px] text-slate-400 dark:text-zinc-500 leading-relaxed">
-            Data tersimpan lokal di perangkatmu sesuai prinsip pelindungan data
-            UU PDP No. 27/2022.
+            {tr(
+              language,
+              "Data tersimpan lokal di perangkatmu sesuai prinsip pelindungan data UU PDP No. 27/2022.",
+              "Data is stored locally on your device following data protection principles (UU PDP No. 27/2022)."
+            )}
           </p>
         </div>
 
@@ -327,7 +341,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
               <h2 className="text-sm font-bold">
-                Kelas &amp; Kode Kelas ({academicData.classes.length})
+                {tr(language, "Kelas & Kode Kelas", "Classes & Class Codes")} ({academicData.classes.length})
               </h2>
             </div>
             <button
@@ -335,13 +349,17 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               onClick={() => setActiveTab("kelas")}
               className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] hover:underline cursor-pointer"
             >
-              Kelola →
+              {tr(language, "Kelola →", "Manage →")}
             </button>
           </div>
 
           {academicData.classes.length === 0 ? (
             <p className="text-xs text-slate-400 dark:text-zinc-500">
-              Kamu belum bergabung di kelas mana pun.
+              {tr(
+                language,
+                "Kamu belum bergabung di kelas mana pun.",
+                "You haven't joined any class yet."
+              )}
             </p>
           ) : (
             <div className="space-y-2">
@@ -353,7 +371,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                   <div className="min-w-0">
                     <p className="text-xs font-bold truncate">{cls.name}</p>
                     <p className="text-[10px] text-slate-500 dark:text-zinc-400">
-                      {cls.role === "admin" ? "Admin Kelas" : "Anggota"} ·{" "}
+                      {cls.role === "admin"
+                        ? tr(language, "Admin Kelas", "Class Admin")
+                        : tr(language, "Anggota", "Member")}{" "}
+                      ·{" "}
                       <span className="font-mono font-bold text-[#0F766E] dark:text-[#14B8A6]">
                         {cls.code}
                       </span>
@@ -366,11 +387,12 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                   >
                     {copiedCode === cls.code ? (
                       <>
-                        <Check className="w-3 h-3 text-[#14B8A6]" /> Tersalin
+                        <Check className="w-3 h-3 text-[#14B8A6]" />{" "}
+                        {tr(language, "Tersalin", "Copied")}
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3 h-3" /> Salin
+                        <Copy className="w-3 h-3" /> {tr(language, "Salin", "Copy")}
                       </>
                     )}
                   </button>
@@ -384,6 +406,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <EditProfileModal
           open={showEditModal}
           onClose={() => setShowEditModal(false)}
+          language={language}
           email={currentUser?.email}
           initial={initial}
           editName={editName}
@@ -416,7 +439,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-            Pengaturan
+            {tr(language, "Pengaturan", "Settings")}
           </h1>
           <div className="w-9" />
         </div>
@@ -424,7 +447,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         {/* Section 1: Tampilan & Bahasa */}
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2 px-1">
-            Tampilan &amp; Bahasa
+            {tr(language, "Tampilan & Bahasa", "Appearance & Language")}
           </p>
           <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
             <div className="px-4 py-3.5 flex items-center justify-between">
@@ -434,7 +457,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 ) : (
                   <Sun className="w-4 h-4 text-[#0F766E]" />
                 )}
-                <span className="text-sm font-semibold">Tema Aplikasi</span>
+                <span className="text-sm font-semibold">
+                  {tr(language, "Tema Aplikasi", "App Theme")}
+                </span>
               </div>
               <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-lg border border-transparent dark:border-white/[0.06]">
                 <button
@@ -446,7 +471,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                       : "text-slate-500 dark:text-zinc-400"
                   }`}
                 >
-                  Terang
+                  {tr(language, "Terang", "Light")}
                 </button>
                 <button
                   type="button"
@@ -457,7 +482,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                       : "text-slate-500 dark:text-zinc-400"
                   }`}
                 >
-                  Gelap
+                  {tr(language, "Gelap", "Dark")}
                 </button>
               </div>
             </div>
@@ -465,11 +490,32 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             <div className="px-4 py-3.5 flex items-center justify-between text-sm">
               <span className="inline-flex items-center gap-3 font-semibold">
                 <Globe className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Bahasa
+                {tr(language, "Bahasa", "Language")}
               </span>
-              <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold">
-                Indonesia
-              </span>
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-900 p-1 rounded-lg border border-transparent dark:border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setLanguage("id")}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                    language === "id"
+                      ? "bg-[#0F766E] text-white"
+                      : "text-slate-500 dark:text-zinc-400"
+                  }`}
+                >
+                  Indonesia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLanguage("en")}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                    language === "en"
+                      ? "bg-[#0F766E] text-white"
+                      : "text-slate-500 dark:text-zinc-400"
+                  }`}
+                >
+                  English
+                </button>
+              </div>
             </div>
 
             <button
@@ -481,10 +527,12 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <Clock className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Format Waktu
+                {tr(language, "Format Waktu", "Time Format")}
               </span>
               <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
-                {timeFormat === "24h" ? "24 Jam" : "12 Jam (AM/PM)"}{" "}
+                {timeFormat === "24h"
+                  ? tr(language, "24 Jam", "24-Hour")
+                  : tr(language, "12 Jam (AM/PM)", "12-Hour (AM/PM)")}{" "}
                 <ChevronRight className="w-4 h-4" />
               </span>
             </button>
@@ -494,7 +542,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         {/* Section 2: Data & Privasi */}
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2 px-1">
-            Data &amp; Privasi
+            {tr(language, "Data & Privasi", "Data & Privacy")}
           </p>
           <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
             <button
@@ -504,7 +552,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <Shield className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Privasi &amp; Izin Aplikasi
+                {tr(language, "Privasi & Izin Aplikasi", "Privacy & Permissions")}
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
             </button>
@@ -516,10 +564,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <Trash2 className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Hapus Cache / Reset Data
+                {tr(language, "Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
               </span>
               <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
-                Lokal <ChevronRight className="w-4 h-4" />
+                {tr(language, "Lokal", "Local")} <ChevronRight className="w-4 h-4" />
               </span>
             </button>
           </div>
@@ -528,7 +576,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         {/* Section 3: Bantuan & Informasi */}
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2 px-1">
-            Bantuan &amp; Informasi
+            {tr(language, "Bantuan & Informasi", "Help & Information")}
           </p>
           <div className="rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
             <button
@@ -538,7 +586,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <HelpCircle className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Pusat Bantuan (FAQ)
+                {tr(language, "Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
             </button>
@@ -554,7 +602,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <MessageSquare className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Beri Masukan
+                {tr(language, "Beri Masukan", "Send Feedback")}
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
             </button>
@@ -566,7 +614,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <FileText className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Syarat &amp; Kebijakan Privasi
+                {tr(language, "Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
             </button>
@@ -578,7 +626,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <Info className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Tentang Jadwalin
+                {tr(language, "Tentang Jadwalin", "About Jadwalin")}
               </span>
               <span className="text-xs text-slate-400 dark:text-zinc-500 font-semibold inline-flex items-center gap-1">
                 v1.0.0 <ChevronRight className="w-4 h-4" />
@@ -592,7 +640,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             >
               <span className="inline-flex items-center gap-3 font-semibold">
                 <RotateCcw className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-                Putar Ulang Animasi Splash
+                {tr(language, "Putar Ulang Animasi Splash", "Replay Splash Animation")}
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
             </button>
@@ -607,35 +655,46 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <PrivacyPolicyModal
           open={showPrivacyModal}
           onClose={() => setShowPrivacyModal(false)}
+          language={language}
         />
         <AboutModal
           open={showAboutModal}
           onClose={() => setShowAboutModal(false)}
+          language={language}
         />
         <BottomSheet
           open={showFaqModal}
           onClose={() => setShowFaqModal(false)}
-          title="Pusat Bantuan (FAQ)"
-          badge="Panduan Cepat"
+          title={tr(language, "Pusat Bantuan (FAQ)", "Help Center (FAQ)")}
+          badge={tr(language, "Panduan Cepat", "Quick Guide")}
         >
           <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
             <div>
               <p className="font-bold text-slate-900 dark:text-zinc-50">
-                Apakah Jadwalin perlu login akun LMS Elena?
+                {tr(
+                  language,
+                  "Apakah Jadwalin perlu login akun LMS Elena?",
+                  "Does Jadwalin require my LMS (Elena) password?"
+                )}
               </p>
               <p className="text-slate-500 dark:text-zinc-400 mt-0.5">
-                Tidak. Demi keamanan privasi, Jadwalin menggunakan tautan
-                langsung ke Elena, impor kalender <code>.ics</code>, Kode Kelas,
-                dan Alin AI.
+                {tr(
+                  language,
+                  "Tidak. Demi keamanan privasi, Jadwalin menggunakan tautan langsung ke Elena, impor kalender .ics, Kode Kelas, dan Alin AI.",
+                  "No. For privacy and security, Jadwalin uses direct Elena links, .ics calendar import, Class Codes, and Alin AI."
+                )}
               </p>
             </div>
             <div>
               <p className="font-bold text-slate-900 dark:text-zinc-50">
-                Di mana data saya disimpan?
+                {tr(language, "Di mana data saya disimpan?", "Where is my data stored?")}
               </p>
               <p className="text-slate-500 dark:text-zinc-400 mt-0.5">
-                Pada versi MVP Pameran ini, seluruh data tersimpan lokal di
-                perangkat Anda (<code>localStorage</code>).
+                {tr(
+                  language,
+                  "Pada versi MVP Pameran ini, seluruh data tersimpan lokal di perangkat Anda (localStorage).",
+                  "In this Exhibition MVP version, all data is stored locally on your device (localStorage)."
+                )}
               </p>
             </div>
           </div>
@@ -644,16 +703,20 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <BottomSheet
           open={showFeedbackModal}
           onClose={() => setShowFeedbackModal(false)}
-          title="Beri Masukan"
-          badge="Pameran Jadwalin"
+          title={tr(language, "Beri Masukan", "Send Feedback")}
+          badge={tr(language, "Pameran Jadwalin", "Jadwalin Exhibition")}
         >
           {feedbackSent ? (
             <div className="py-4 text-center space-y-2">
               <p className="text-sm font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                Terima kasih atas masukanmu!
+                {tr(language, "Terima kasih atas masukanmu!", "Thank you for your feedback!")}
               </p>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Saranmu sangat membantu pengembangan Jadwalin selanjutnya.
+                {tr(
+                  language,
+                  "Saranmu sangat membantu pengembangan Jadwalin selanjutnya.",
+                  "Your suggestions help improve future versions of Jadwalin."
+                )}
               </p>
             </div>
           ) : (
@@ -669,14 +732,18 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 required
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="Tulis kesan atau saran fitur untuk Jadwalin..."
+                placeholder={tr(
+                  language,
+                  "Tulis kesan atau saran fitur untuk Jadwalin...",
+                  "Write your feedback or feature suggestions for Jadwalin..."
+                )}
                 className="w-full p-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
               />
               <button
                 type="submit"
                 className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
               >
-                Kirim Masukan
+                {tr(language, "Kirim Masukan", "Submit Feedback")}
               </button>
             </form>
           )}
@@ -685,12 +752,15 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         <BottomSheet
           open={showResetModal}
           onClose={() => setShowResetModal(false)}
-          title="Hapus Cache / Reset Data"
-          badge="Penyimpanan Lokal"
+          title={tr(language, "Hapus Cache / Reset Data", "Clear Cache / Reset Data")}
+          badge={tr(language, "Penyimpanan Lokal", "Local Storage")}
         >
           <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed mb-4">
-            Tindakan ini akan mengembalikan tugas, jadwal, dan kelas pada akun
-            ini ke kondisi awal.
+            {tr(
+              language,
+              "Tindakan ini akan mengembalikan tugas, jadwal, dan kelas pada akun ini ke kondisi awal.",
+              "This action will reset tasks, schedules, and classes on this account back to their initial state."
+            )}
           </p>
           <button
             type="button"
@@ -700,7 +770,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
             }}
             className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
           >
-            Ya, Reset Data Akun Ini
+            {tr(language, "Ya, Reset Data Akun Ini", "Yes, Reset Account Data")}
           </button>
         </BottomSheet>
       </div>
@@ -710,7 +780,9 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   /* ---------- Main Profil View ---------- */
   return (
     <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] space-y-5">
-      <h1 className="text-center text-base font-bold tracking-tight">Profil</h1>
+      <h1 className="text-center text-base font-bold tracking-tight">
+        {tr(language, "Profil", "Profile")}
+      </h1>
 
       {/* Identity Row */}
       <div className="flex items-center justify-between gap-3">
@@ -750,14 +822,14 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           onClick={openEdit}
           className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6] hover:underline shrink-0 cursor-pointer"
         >
-          Edit profil
+          {tr(language, "Edit profil", "Edit profile")}
         </button>
       </div>
 
       {/* Ringkasan Akademik */}
       <div>
         <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50 mb-3">
-          Ringkasan akademik
+          {tr(language, "Ringkasan akademik", "Academic summary")}
         </h2>
         <div className="grid grid-cols-2 gap-2.5">
           <div className="rounded-xl bg-[#E3F6F3] dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] p-3.5">
@@ -768,7 +840,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               <span className="h-2 w-2 rounded-full bg-[#14B8A6]" />
             </div>
             <p className="text-xs font-medium text-slate-600 dark:text-zinc-400 mt-1">
-              Tugas selesai
+              {tr(language, "Tugas selesai", "Completed tasks")}
             </p>
           </div>
 
@@ -780,7 +852,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               <span className="h-2 w-2 rounded-full bg-red-500" />
             </div>
             <p className="text-xs font-medium text-slate-600 dark:text-zinc-400 mt-1">
-              Belum selesai
+              {tr(language, "Belum selesai", "Remaining tasks")}
             </p>
           </div>
 
@@ -792,7 +864,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               <span className="h-2 w-2 rounded-full bg-amber-500" />
             </div>
             <p className="text-xs font-medium text-slate-600 dark:text-zinc-400 mt-1">
-              Kelas hari ini
+              {tr(language, "Kelas hari ini", "Classes today")}
             </p>
           </div>
 
@@ -802,7 +874,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-700 dark:text-zinc-400">
-                Pengingat WA
+                {tr(language, "Pengingat WA", "WA Reminder")}
               </span>
               <span
                 className={`h-5 w-9 rounded-full p-0.5 flex items-center transition-all ${
@@ -815,7 +887,13 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
               </span>
             </div>
             <p className="text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] mt-1">
-              {currentUser?.waReminderEnabled ? "H-2 aktif" : "Belum aktif"}
+              {currentUser?.waReminderEnabled
+                ? tr(
+                    language,
+                    `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "id")} aktif`,
+                    `${getWaLeadTimeShort(currentUser.waReminderLeadTime, "en")} active`
+                  )
+                : tr(language, "Belum aktif", "Inactive")}
             </p>
           </div>
         </div>
@@ -833,7 +911,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         >
           <span className="inline-flex items-center gap-3">
             <User className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            Akun saya
+            {tr(language, "Akun saya", "My account")}
           </span>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
         </button>
@@ -845,7 +923,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         >
           <span className="inline-flex items-center gap-3">
             <Bell className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            Notifikasi
+            {tr(language, "Notifikasi", "Notifications")}
           </span>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
         </button>
@@ -857,7 +935,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         >
           <span className="inline-flex items-center gap-3">
             <MessageSquare className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            Integrasi WhatsApp
+            {tr(language, "Integrasi WhatsApp", "WhatsApp Integration")}
           </span>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
         </button>
@@ -869,7 +947,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         >
           <span className="inline-flex items-center gap-3">
             <Users className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            Kelas &amp; Grup saya
+            {tr(language, "Kelas & Grup saya", "My Classes & Groups")}
           </span>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
         </button>
@@ -881,25 +959,63 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
         >
           <span className="inline-flex items-center gap-3">
             <Settings className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />
-            Pengaturan
+            {tr(language, "Pengaturan", "Settings")}
           </span>
           <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500" />
         </button>
       </div>
 
-      {/* Keluar Button */}
+      {/* Keluar Button (opens confirmation warning first) */}
       <button
         type="button"
-        onClick={logout}
+        onClick={() => setShowLogoutModal(true)}
         className="w-full py-3 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#18181B] text-slate-700 dark:text-zinc-200 hover:border-red-400/50 hover:text-red-600 dark:hover:text-red-400 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
       >
-        <LogOut className="w-4 h-4" /> Keluar
+        <LogOut className="w-4 h-4" /> {tr(language, "Keluar", "Log Out")}
       </button>
+
+      {/* Logout Confirmation BottomSheet */}
+      <BottomSheet
+        open={showLogoutModal}
+        onClose={() => setShowLogoutModal(false)}
+        title={tr(language, "Konfirmasi Keluar", "Confirm Log Out")}
+        badge={currentUser?.email}
+      >
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+            {tr(
+              language,
+              "Apakah Anda yakin ingin logout dari akun ini? Anda perlu masuk kembali untuk mengakses jadwal dan tugas Anda.",
+              "Are you sure you want to log out of this account? You will need to sign in again to access your schedule and tasks."
+            )}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(false)}
+              className="flex-1 py-3 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 font-bold text-sm cursor-pointer"
+            >
+              {tr(language, "Batal", "Cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowLogoutModal(false);
+                logout();
+              }}
+              className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer"
+            >
+              {tr(language, "Ya, Keluar", "Yes, Log Out")}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
 
       {/* Edit Profile Modal (with Photo Upload) */}
       <EditProfileModal
         open={showEditModal}
         onClose={() => setShowEditModal(false)}
+        language={language}
         email={currentUser?.email}
         initial={initial}
         editName={editName}
@@ -921,6 +1037,7 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 function EditProfileModal({
   open,
   onClose,
+  language,
   email,
   initial,
   editName,
@@ -937,6 +1054,7 @@ function EditProfileModal({
 }: {
   open: boolean;
   onClose: () => void;
+  language: Language;
   email?: string;
   initial: string;
   editName: string;
@@ -952,7 +1070,12 @@ function EditProfileModal({
   onSubmit: (e: React.FormEvent) => void;
 }) {
   return (
-    <BottomSheet open={open} onClose={onClose} title="Edit Profil" badge={email}>
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={tr(language, "Edit Profil", "Edit Profile")}
+      badge={email}
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         {/* Avatar Uploader */}
         <div className="flex flex-col items-center gap-2.5">
@@ -981,7 +1104,9 @@ function EditProfileModal({
               className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Camera className="w-3.5 h-3.5" />{" "}
-              {editAvatar ? "Ganti Foto" : "Unggah Foto"}
+              {editAvatar
+                ? tr(language, "Ganti Foto", "Change Photo")
+                : tr(language, "Unggah Foto", "Upload Photo")}
             </button>
             {editAvatar && (
               <button
@@ -989,14 +1114,16 @@ function EditProfileModal({
                 onClick={() => setEditAvatar(null)}
                 className="px-3 py-1.5 rounded-lg bg-red-500/10 text-xs font-bold text-red-600 dark:text-red-400 cursor-pointer"
               >
-                Hapus
+                {tr(language, "Hapus", "Remove")}
               </button>
             )}
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-bold mb-1">Nama Lengkap</label>
+          <label className="block text-xs font-bold mb-1">
+            {tr(language, "Nama Lengkap", "Full Name")}
+          </label>
           <input
             type="text"
             required
@@ -1008,7 +1135,9 @@ function EditProfileModal({
 
         <div className="grid grid-cols-3 gap-2.5">
           <div className="col-span-2">
-            <label className="block text-xs font-bold mb-1">Program Studi</label>
+            <label className="block text-xs font-bold mb-1">
+              {tr(language, "Program Studi", "Major")}
+            </label>
             <input
               type="text"
               value={editMajor}
@@ -1036,7 +1165,7 @@ function EditProfileModal({
           type="submit"
           className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
         >
-          Simpan Perubahan
+          {tr(language, "Simpan Perubahan", "Save Changes")}
         </button>
       </form>
     </BottomSheet>
@@ -1046,53 +1175,84 @@ function EditProfileModal({
 function PrivacyPolicyModal({
   open,
   onClose,
+  language,
 }: {
   open: boolean;
   onClose: () => void;
+  language: Language;
 }) {
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Syarat & Kebijakan Privasi"
+      title={tr(language, "Syarat & Kebijakan Privasi", "Terms & Privacy Policy")}
       badge="UU PDP No. 27/2022 · UU ITE · PP PSTE"
     >
       <div className="max-h-72 overflow-y-auto pr-1 space-y-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-        <p>
-          <strong>1. Dasar Hukum &amp; Kepatuhan:</strong> Jadwalin dirancang
-          dengan mengacu pada ketentuan{" "}
-          <strong>
-            UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)
-          </strong>
-          ,{" "}
-          <strong>UU Informasi dan Transaksi Elektronik (UU ITE)</strong>, serta{" "}
-          <strong>PP No. 71 Tahun 2019 (PP PSTE)</strong>.
-        </p>
-        <p>
-          <strong>2. Minimisasi Data &amp; Penyimpanan Lokal:</strong> Pada
-          versi PWA Pameran ini, data profil, jadwal kuliah, tugas, dan kode
-          kelas disimpan secara lokal di browser perangkat Anda (
-          <code>localStorage</code>). Jadwalin tidak menyimpan kredensial akun
-          LMS kampus (Elena) Anda dan tidak melakukan <em>scraping</em> ilegal.
-        </p>
-        <p>
-          <strong>3. Integrasi Pihak Ketiga:</strong> Tautan &ldquo;Buka di
-          Elena&rdquo; mengarahkan langsung ke situs resmi LMS kampus. Fitur
-          Alin AI hanya memproses teks/gambar yang Anda kirimkan secara eksplisit
-          untuk membantu ekstraksi jadwal dan tugas.
-        </p>
-        <p>
-          <strong>4. Hak Subjek Data:</strong> Anda berhak mengakses,
-          memperbarui, dan menghapus seluruh data lokal Anda kapan saja melalui
-          menu <em>Edit Profil</em> dan <em>Pengaturan &gt; Hapus Cache</em>.
-        </p>
+        {language === "en" ? (
+          <>
+            <p>
+              <strong>1. Legal Compliance:</strong> Jadwalin is designed with
+              reference to Indonesian Personal Data Protection Law (
+              <strong>UU PDP No. 27/2022</strong>), Electronic Information Law (
+              <strong>UU ITE</strong>), and <strong>PP No. 71/2019</strong>.
+            </p>
+            <p>
+              <strong>2. Data Minimization &amp; Local Storage:</strong> In this
+              Exhibition PWA version, profile, schedule, task, and class data are
+              stored locally in your browser (<code>localStorage</code>). Jadwalin
+              never asks for your campus LMS password.
+            </p>
+            <p>
+              <strong>3. Third-Party Links &amp; AI:</strong> &ldquo;Open in
+              Elena&rdquo; links directly to your official LMS. Alin AI only
+              processes messages or images you explicitly send.
+            </p>
+            <p>
+              <strong>4. User Rights:</strong> You can update or delete all local
+              data at any time via <em>Edit Profile</em> and{" "}
+              <em>Settings &gt; Clear Cache</em>.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              <strong>1. Dasar Hukum &amp; Kepatuhan:</strong> Jadwalin dirancang
+              dengan mengacu pada ketentuan{" "}
+              <strong>
+                UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)
+              </strong>
+              ,{" "}
+              <strong>UU Informasi dan Transaksi Elektronik (UU ITE)</strong>, serta{" "}
+              <strong>PP No. 71 Tahun 2019 (PP PSTE)</strong>.
+            </p>
+            <p>
+              <strong>2. Minimisasi Data &amp; Penyimpanan Lokal:</strong> Pada
+              versi PWA Pameran ini, data profil, jadwal kuliah, tugas, dan kode
+              kelas disimpan secara lokal di browser perangkat Anda (
+              <code>localStorage</code>). Jadwalin tidak menyimpan kredensial akun
+              LMS kampus (Elena) Anda dan tidak melakukan <em>scraping</em> ilegal.
+            </p>
+            <p>
+              <strong>3. Integrasi Pihak Ketiga:</strong> Tautan &ldquo;Buka di
+              Elena&rdquo; mengarahkan langsung ke situs resmi LMS kampus. Fitur
+              Alin AI hanya memproses teks/gambar yang Anda kirimkan secara eksplisit
+              untuk membantu ekstraksi jadwal dan tugas.
+            </p>
+            <p>
+              <strong>4. Hak Subjek Data:</strong> Anda berhak mengakses,
+              memperbarui, dan menghapus seluruh data lokal Anda kapan saja melalui
+              menu <em>Edit Profil</em> dan <em>Pengaturan &gt; Hapus Cache</em>.
+            </p>
+          </>
+        )}
       </div>
       <button
         type="button"
         onClick={onClose}
         className="mt-4 w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
       >
-        Mengerti
+        {tr(language, "Mengerti", "Got it")}
       </button>
     </BottomSheet>
   );
@@ -1101,36 +1261,55 @@ function PrivacyPolicyModal({
 function AboutModal({
   open,
   onClose,
+  language,
 }: {
   open: boolean;
   onClose: () => void;
+  language: Language;
 }) {
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Tentang Jadwalin"
+      title={tr(language, "Tentang Jadwalin", "About Jadwalin")}
       badge="v1.0.0 · Exhibition PWA MVP"
     >
       <div className="space-y-2.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-        <p>
-          <strong>Jadwalin</strong> adalah{" "}
-          <em>Personal Academic Management System</em> berbasis Progressive Web
-          App (PWA) dengan prinsip inti{" "}
-          <strong>Collect, Organize, Remind</strong>.
-        </p>
-        <p>
-          Membantu mahasiswa menyatukan jadwal kuliah, deadline tugas, sinkronisasi
-          Kode Kelas, pengingat WhatsApp H-2, serta pencatatan instan bersama{" "}
-          <strong>Alin AI</strong>.
-        </p>
+        {language === "en" ? (
+          <>
+            <p>
+              <strong>Jadwalin</strong> is a{" "}
+              <em>Personal Academic Management System</em> Progressive Web App
+              built around <strong>Collect, Organize, Remind</strong>.
+            </p>
+            <p>
+              It helps students unify class schedules, task deadlines, Class Code
+              sync, customizable WhatsApp reminders, and instant AI note-taking
+              with <strong>Alin AI</strong>.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              <strong>Jadwalin</strong> adalah{" "}
+              <em>Personal Academic Management System</em> berbasis Progressive Web
+              App (PWA) dengan prinsip inti{" "}
+              <strong>Collect, Organize, Remind</strong>.
+            </p>
+            <p>
+              Membantu mahasiswa menyatukan jadwal kuliah, deadline tugas, sinkronisasi
+              Kode Kelas, pengingat WhatsApp, serta pencatatan instan bersama{" "}
+              <strong>Alin AI</strong>.
+            </p>
+          </>
+        )}
       </div>
       <button
         type="button"
         onClick={onClose}
         className="mt-4 w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
       >
-        Tutup
+        {tr(language, "Tutup", "Close")}
       </button>
     </BottomSheet>
   );

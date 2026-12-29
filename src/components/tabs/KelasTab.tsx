@@ -25,6 +25,7 @@ import {
   toLocalDatetimeInput,
   WEEKDAYS,
 } from "@/lib/dateUtils";
+import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
 import { ClassRoom, DayName, ScheduleItem, StudyGroup } from "@/types/jadwalin";
 
 const DEMO_CODES = ["BISDIG-26A", "UIUX-26B", "STAT-26C"];
@@ -34,6 +35,7 @@ export function KelasTab() {
     academicData,
     classRegistry,
     timeFormat,
+    language,
     createClassRoom,
     joinClassByCode,
     leaveClassRoom,
@@ -178,7 +180,13 @@ export function KelasTab() {
     setAdmSchErr(null);
     if (!selectedClass || !admSchCourse.trim()) return;
     if (admSchEnd <= admSchStart) {
-      setAdmSchErr("Jam selesai harus lebih akhir dari jam mulai.");
+      setAdmSchErr(
+        tr(
+          language,
+          "Jam selesai harus lebih akhir dari jam mulai.",
+          "End time must be later than start time."
+        )
+      );
       return;
     }
     addClassScheduleAsAdmin(selectedClass.code, {
@@ -244,7 +252,7 @@ export function KelasTab() {
       <div className="flex items-center justify-between">
         <div className="w-9" />
         <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-          Kelas
+          {tr(language, "Kelas", "Classes")}
         </h1>
         <button
           type="button"
@@ -271,7 +279,7 @@ export function KelasTab() {
               : "text-slate-500 dark:text-zinc-400"
           }`}
         >
-          Kelas Kuliah ({academicData.classes.length})
+          {tr(language, "Kelas Kuliah", "Classes")} ({academicData.classes.length})
         </button>
         <button
           type="button"
@@ -282,7 +290,7 @@ export function KelasTab() {
               : "text-slate-500 dark:text-zinc-400"
           }`}
         >
-          Kelompok Tugas ({academicData.groups.length})
+          {tr(language, "Kelompok Tugas", "Study Groups")} ({academicData.groups.length})
         </button>
       </div>
 
@@ -295,8 +303,8 @@ export function KelasTab() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={
             subTab === "kelas"
-              ? "Cari nama kelas atau kode kelas"
-              : "Cari kelompok atau mata kuliah"
+              ? tr(language, "Cari nama kelas atau kode kelas", "Search class name or code")
+              : tr(language, "Cari kelompok atau mata kuliah", "Search study group or course")
           }
           className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6]"
         />
@@ -315,7 +323,8 @@ export function KelasTab() {
               }}
               className="py-3 px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <KeyRound className="w-4 h-4" /> Gabung Kode Kelas
+              <KeyRound className="w-4 h-4" />{" "}
+              {tr(language, "Gabung Kode Kelas", "Join Class Code")}
             </button>
             <button
               type="button"
@@ -326,7 +335,7 @@ export function KelasTab() {
               className="py-3 px-3.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-slate-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:border-[#0F766E]/40 cursor-pointer"
             >
               <Shield className="w-4 h-4 text-[#0F766E] dark:text-[#14B8A6]" />{" "}
-              Buat Kelas (Admin)
+              {tr(language, "Buat Kelas (Admin)", "Create Class (Admin)")}
             </button>
           </div>
 
@@ -393,8 +402,8 @@ export function KelasTab() {
                           </p>
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                          {cls.memberCount} anggota · {schCount} jadwal ·{" "}
-                          {taskCount} tugas
+                          {cls.memberCount} {tr(language, "anggota", "members")} · {schCount} {tr(language, "jadwal", "schedules")} ·{" "}
+                          {taskCount} {tr(language, "tugas", "tasks")}
                         </p>
                       </div>
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-mono text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6] shrink-0">
@@ -412,11 +421,11 @@ export function KelasTab() {
                           }`}
                         />
                         {cls.role === "admin"
-                          ? "Admin Kelas · Kelola"
-                          : "Anggota · Tersinkron"}
+                          ? tr(language, "Admin Kelas · Kelola", "Class Admin · Manage")
+                          : tr(language, "Anggota · Tersinkron", "Member · Synced")}
                       </span>
                       <span className="font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-                        Buka →
+                        {tr(language, "Buka →", "Open →")}
                       </span>
                     </div>
                   </div>
@@ -728,7 +737,7 @@ export function KelasTab() {
                   >
                     {WEEKDAYS.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {getDayLabel(d, language)}
                       </option>
                     ))}
                   </select>
@@ -739,9 +748,9 @@ export function KelasTab() {
                     }
                     className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-xs"
                   >
-                    <option value="Kuliah">Kuliah</option>
-                    <option value="Praktikum">Praktikum</option>
-                    <option value="Kegiatan">Kegiatan</option>
+                    <option value="Kuliah">{getScheduleTypeLabel("Kuliah", language)}</option>
+                    <option value="Praktikum">{getScheduleTypeLabel("Praktikum", language)}</option>
+                    <option value="Kegiatan">{getScheduleTypeLabel("Kegiatan", language)}</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -836,7 +845,7 @@ export function KelasTab() {
                   >
                     <span className="font-semibold truncate">{t.title}</span>
                     <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
-                      {formatDeadlineRelative(t.deadline, timeFormat).label}
+                      {formatDeadlineRelative(t.deadline, timeFormat, language).label}
                     </span>
                   </div>
                 ))
@@ -857,7 +866,7 @@ export function KelasTab() {
                   >
                     <span className="font-semibold truncate">{s.course}</span>
                     <span className="text-[10px] text-slate-500 dark:text-zinc-400 shrink-0">
-                      {s.day}, {formatClockTime(s.startTime, timeFormat)}
+                      {getDayLabel(s.day, language)}, {formatClockTime(s.startTime, timeFormat)}
                     </span>
                   </div>
                 ))
@@ -877,7 +886,8 @@ export function KelasTab() {
               }}
               className="w-full py-2.5 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" /> Keluar dari Kelas
+              <LogOut className="w-3.5 h-3.5" />{" "}
+              {tr(language, "Keluar dari Kelas", "Leave Class")}
             </button>
           </div>
         )}
@@ -887,24 +897,30 @@ export function KelasTab() {
       <BottomSheet
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        title="Buat Kelas Baru"
-        badge="Kamu Menjadi Admin Kelas"
+        title={tr(language, "Buat Kelas Baru", "Create New Class")}
+        badge={tr(language, "Kamu Menjadi Admin Kelas", "You Become Class Admin")}
       >
         <form onSubmit={handleCreateClass} className="space-y-3">
           <div>
-            <label className="block text-xs font-bold mb-1">Nama Kelas</label>
+            <label className="block text-xs font-bold mb-1">
+              {tr(language, "Nama Kelas", "Class Name")}
+            </label>
             <input
               type="text"
               required
               value={newClassName}
               onChange={(e) => setNewClassName(e.target.value)}
-              placeholder="Mis. Sistem Informasi 2026 A"
+              placeholder={tr(
+                language,
+                "Mis. Sistem Informasi 2026 A",
+                "e.g. Information Systems 2026 A"
+              )}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
             />
           </div>
           <div>
             <label className="block text-xs font-bold mb-1">
-              Kode Unik Kelas
+              {tr(language, "Kode Unik Kelas", "Unique Class Code")}
             </label>
             <input
               type="text"
@@ -922,7 +938,7 @@ export function KelasTab() {
             type="submit"
             className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
           >
-            Buat Kelas &amp; Jadi Admin
+            {tr(language, "Buat Kelas & Jadi Admin", "Create Class as Admin")}
           </button>
         </form>
       </BottomSheet>
@@ -931,27 +947,27 @@ export function KelasTab() {
       <BottomSheet
         open={showJoinModal}
         onClose={() => setShowJoinModal(false)}
-        title="Gabung Kelas via Kode"
-        badge="Sinkron Jadwal & Tugas Otomatis"
+        title={tr(language, "Gabung Kelas via Kode", "Join Class by Code")}
+        badge={tr(language, "Sinkron Jadwal & Tugas Otomatis", "Auto-Sync Schedules & Tasks")}
       >
         <form onSubmit={handleJoinClass} className="space-y-3.5">
           <div>
             <label className="block text-xs font-bold mb-1">
-              Masukkan Kode Kelas
+              {tr(language, "Masukkan Kode Kelas", "Enter Class Code")}
             </label>
             <input
               type="text"
               required
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              placeholder="Contoh: BISDIG-26A"
+              placeholder={tr(language, "Contoh: BISDIG-26A", "Example: BISDIG-26A")}
               className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm font-mono uppercase tracking-wider"
             />
           </div>
 
           <div className="flex flex-wrap gap-1.5 items-center">
             <span className="text-[11px] text-slate-400 dark:text-zinc-500">
-              Coba kode demo:
+              {tr(language, "Coba kode demo:", "Try demo code:")}
             </span>
             {DEMO_CODES.map((c) => (
               <button
@@ -984,7 +1000,7 @@ export function KelasTab() {
             type="submit"
             className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
           >
-            Gabung Kelas
+            {tr(language, "Gabung Kelas", "Join Class")}
           </button>
         </form>
       </BottomSheet>
@@ -993,34 +1009,46 @@ export function KelasTab() {
       <BottomSheet
         open={showAddGroupModal}
         onClose={() => setShowAddGroupModal(false)}
-        title="Tambah Kelompok Tugas"
+        title={tr(language, "Tambah Kelompok Tugas", "Add Study Group")}
       >
         <form onSubmit={handleAddGroup} className="space-y-3">
           <div>
-            <label className="block text-xs font-bold mb-1">Nama Kelompok</label>
+            <label className="block text-xs font-bold mb-1">
+              {tr(language, "Nama Kelompok", "Group Name")}
+            </label>
             <input
               type="text"
               required
               value={grpName}
               onChange={(e) => setGrpName(e.target.value)}
-              placeholder="Mis. Kelompok 3 · Presentasi Riset"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold mb-1">Mata Kuliah</label>
-            <input
-              type="text"
-              required
-              value={grpCourse}
-              onChange={(e) => setGrpCourse(e.target.value)}
-              placeholder="Mis. Metodologi Penelitian"
+              placeholder={tr(
+                language,
+                "Mis. Kelompok 3 · Presentasi Riset",
+                "e.g. Group 3 · Research Presentation"
+              )}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
             />
           </div>
           <div>
             <label className="block text-xs font-bold mb-1">
-              Jumlah Anggota
+              {tr(language, "Mata Kuliah", "Course")}
+            </label>
+            <input
+              type="text"
+              required
+              value={grpCourse}
+              onChange={(e) => setGrpCourse(e.target.value)}
+              placeholder={tr(
+                language,
+                "Mis. Metodologi Penelitian",
+                "e.g. Research Methodology"
+              )}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">
+              {tr(language, "Jumlah Anggota", "Member Count")}
             </label>
             <input
               type="number"
@@ -1035,7 +1063,7 @@ export function KelasTab() {
             type="submit"
             className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
           >
-            Simpan Kelompok
+            {tr(language, "Simpan Kelompok", "Save Group")}
           </button>
         </form>
       </BottomSheet>
@@ -1044,14 +1072,14 @@ export function KelasTab() {
       <BottomSheet
         open={Boolean(selectedGroup)}
         onClose={() => setSelectedGroup(null)}
-        title={selectedGroup?.name || "Progres Kelompok"}
+        title={selectedGroup?.name || tr(language, "Progres Kelompok", "Group Progress")}
         badge={selectedGroup?.course}
       >
         {selectedGroup && (
           <div className="space-y-4">
             <div>
               <div className="flex items-center justify-between text-xs font-bold mb-2">
-                <span>Progres Pengerjaan</span>
+                <span>{tr(language, "Progres Pengerjaan", "Work Progress")}</span>
                 <span className="text-[#0F766E] dark:text-[#14B8A6]">
                   {selectedGroup.progress}%
                 </span>

@@ -2,7 +2,9 @@
 
 import React, { useState } from "react";
 import { AnimatePresence, motion, PanInfo } from "framer-motion";
+import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
+import { tr } from "@/lib/i18n";
 import {
   ArrowDown,
   ArrowRight,
@@ -23,7 +25,7 @@ interface IntroSlidesProps {
   onGoToLogin: () => void;
 }
 
-const SLIDE_META = [
+const SLIDE_META_ID = [
   {
     badge: "01 · Collect",
     title: "Semua Tugas & Jadwal dalam Satu Genggaman",
@@ -37,7 +39,25 @@ const SLIDE_META = [
   {
     badge: "03 · Remind",
     title: "Anti Lupa Deadline dengan Pengingat WhatsApp",
-    desc: "Terima pengingat otomatis H-2 langsung ke WhatsApp sebelum tugas menumpuk. Cicil sekarang, tenang kemudian.",
+    desc: "Terima pengingat otomatis langsung ke WhatsApp (2 hari, 1 hari, atau 12 jam sebelum deadline). Cicil sekarang, tenang kemudian.",
+  },
+];
+
+const SLIDE_META_EN = [
+  {
+    badge: "01 · Collect",
+    title: "All Tasks & Schedules in One Place",
+    desc: "Keep your class schedules, assignment deadlines, and course materials neatly organized without missing a thing.",
+  },
+  {
+    badge: "02 · Organize",
+    title: "Capture Fast with Alin AI & Class Codes",
+    desc: "Send text or screenshots to Alin AI to record assignments, or join a Class Code to sync schedules & class tasks automatically.",
+  },
+  {
+    badge: "03 · Remind",
+    title: "Never Miss Deadlines with WhatsApp Reminders",
+    desc: "Get automatic reminders on WhatsApp (2 days, 1 day, or 12 hours before deadlines). Start early, stay calm.",
   },
 ];
 
@@ -46,6 +66,7 @@ export function IntroSlides({
   onStartRegister,
   onGoToLogin,
 }: IntroSlidesProps) {
+  const { language } = useApp();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
 
@@ -78,7 +99,7 @@ export function IntroSlides({
     }
   };
 
-  const current = SLIDE_META[step];
+  const current = (language === "en" ? SLIDE_META_EN : SLIDE_META_ID)[step];
 
   return (
     <div className="flex flex-col min-h-dvh w-full bg-white dark:bg-[#09090B] text-slate-900 dark:text-slate-100 overflow-hidden">
@@ -97,11 +118,11 @@ export function IntroSlides({
               onClick={onSkipToLogin}
               className="text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-[#0D7A6F] dark:hover:text-[#2DD4BF] transition-colors cursor-pointer"
             >
-              Lewati
+              {tr(language, "Lewati", "Skip")}
             </button>
           ) : (
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              3 dari 3
+              {tr(language, "3 dari 3", "3 of 3")}
             </span>
           )}
         </div>
@@ -177,19 +198,23 @@ export function IntroSlides({
             onClick={goNext}
             className="w-full py-3.5 px-6 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer"
           >
-            <span>{step < 2 ? "Lanjut" : "Mulai Sekarang"}</span>
+            <span>
+              {step < 2
+                ? tr(language, "Lanjut", "Next")
+                : tr(language, "Mulai Sekarang", "Get Started")}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
 
           {step === 2 && (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400">
-              <p>Sudah punya akun?</p>
+              <p>{tr(language, "Sudah punya akun?", "Already have an account?")}</p>
               <button
                 type="button"
                 onClick={onGoToLogin}
                 className="mt-0.5 text-sm font-bold text-[#0D7A6F] dark:text-[#2DD4BF] hover:underline cursor-pointer"
               >
-                Masuk
+                {tr(language, "Masuk", "Log In")}
               </button>
             </div>
           )}

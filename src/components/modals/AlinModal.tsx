@@ -15,6 +15,7 @@ import {
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
 import { toLocalDatetimeInput, WEEKDAYS } from "@/lib/dateUtils";
+import { getDayLabel, tr } from "@/lib/i18n";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 interface AlinModalProps {
@@ -49,11 +50,18 @@ interface ChatMessage {
   savedLabel?: string;
 }
 
-const STARTER_PROMPTS = [
+const STARTER_PROMPTS_ID = [
   "Tugas apa yang paling mepet?",
   "Kumpulin makalah UI/UX besok jam 20.00",
   "Bantu jelaskan regresi linear secara singkat",
   "Jadwal kuliah hari ini apa saja?",
+];
+
+const STARTER_PROMPTS_EN = [
+  "Which assignment is due soonest?",
+  "Submit UI/UX paper tomorrow at 20:00",
+  "Briefly explain linear regression",
+  "What classes do I have today?",
 ];
 
 function compressImageForAlin(
@@ -106,7 +114,7 @@ function compressImageForAlin(
 
 export function AlinModal({ open, onClose }: AlinModalProps) {
   useBackHandler(open, onClose, 100);
-  const { currentUser, academicData, addTask, addSchedule } = useApp();
+  const { currentUser, academicData, language, addTask, addSchedule } = useApp();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -189,6 +197,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
           imageBase64: currentBase64 || undefined,
           imageMimeType: currentMime,
           nowIso: new Date().toISOString(),
+          language,
           history: historyPayload,
           context: {
             userName: currentUser?.name || "Mahasiswa",
@@ -216,13 +225,21 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
 
       const data = await res.json();
       setEngineStatus(
-        data.mode === "gemini" ? "Gemini AI" : "Mode Cadangan Lokal"
+        data.mode === "gemini"
+          ? "Gemini AI"
+          : tr(language, "Mode Cadangan Lokal", "Local Fallback Mode")
       );
 
       const aiMsg: ChatMessage = {
         id: `a_${Date.now()}`,
         role: "model",
-        text: data.reply || "Maaf, saya belum bisa memproses pesan itu.",
+        text:
+          data.reply ||
+          tr(
+            language,
+            "Maaf, saya belum bisa memproses pesan itu.",
+            "Sorry, I couldn't process that message yet."
+          ),
       };
 
       if (data.intent === "ADD_TASK" && data.task) {
@@ -248,7 +265,11 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
         {
           id: `err_${Date.now()}`,
           role: "model",
-          text: "Koneksi sedang bermasalah. Coba kirim ulang sebentar lagi ya.",
+          text: tr(
+            language,
+            "Koneksi sedang bermasalah. Coba kirim ulang sebentar lagi ya.",
+            "Connection issue. Please try sending again in a moment."
+          ),
         },
       ]);
     } finally {
@@ -284,7 +305,11 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
           ? {
               ...m,
               taskDraft: undefined,
-              savedLabel: `Tugas "${draft.title}" tersimpan ke tab Tugas.`,
+              savedLabel: tr(
+                language,
+                `Tugas "${draft.title}" tersimpan ke tab Tugas.`,
+                `Task "${draft.title}" saved to Tasks.`
+              ),
             }
           : m
       )
@@ -335,7 +360,11 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
           ? {
               ...m,
               scheduleDrafts: undefined,
-              savedLabel: `${drafts.length} jadwal tersimpan ke tab Jadwal.`,
+              savedLabel: tr(
+                language,
+                `${drafts.length} jadwal tersimpan ke tab Jadwal.`,
+                `${drafts.length} schedule(s) saved to Schedule.`
+              ),
             }
           : m
       )
@@ -382,7 +411,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                 title="Obrolan baru"
                 className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] text-xs font-semibold text-slate-600 dark:text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Baru
+                <RotateCcw className="w-3.5 h-3.5" /> {tr(language, "Baru", "New")}
               </button>
             )}
           </header>
@@ -395,16 +424,19 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                   <Sparkles className="w-6 h-6" />
                 </div>
                 <h2 className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-zinc-50">
-                  Halo, {currentUser?.name || "Mahasiswa"}
+                  {tr(language, "Halo", "Hello")},{" "}
+                  {currentUser?.name || tr(language, "Mahasiswa", "Student")}
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-400 max-w-[290px]">
-                  Aku Alin. Kamu bisa tanya apa saja, belajar materi kuliah,
-                  cek deadline, atau kirim screenshot tugas &amp; KRS untuk
-                  langsung kucatat.
+                  {tr(
+                    language,
+                    "Aku Alin. Kamu bisa tanya apa saja, belajar materi kuliah, cek deadline, atau kirim screenshot tugas & KRS untuk langsung kucatat.",
+                    "I'm Alin. Ask me anything, study course materials, check deadlines, or send assignment & schedule screenshots to save them automatically."
+                  )}
                 </p>
 
                 <div className="mt-6 w-full grid grid-cols-1 gap-2">
-                  {STARTER_PROMPTS.map((q) => (
+                  {(language === "en" ? STARTER_PROMPTS_EN : STARTER_PROMPTS_ID).map((q) => (
                     <button
                       key={q}
                       type="button"
@@ -460,7 +492,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                             className="rounded-xl bg-white dark:bg-[#18181B] border border-[#0F766E]/40 dark:border-[#14B8A6]/40 p-3.5 space-y-2.5"
                           >
                             <p className="text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                              Konfirmasi Tugas
+                              {tr(language, "Konfirmasi Tugas", "Confirm Task")}
                             </p>
                             <input
                               type="text"
@@ -499,7 +531,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                               type="submit"
                               className="w-full py-2.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
                             >
-                              Simpan ke Tugas
+                              {tr(language, "Simpan ke Tugas", "Save to Tasks")}
                             </button>
                           </form>
                         )}
@@ -508,8 +540,8 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                         {msg.scheduleDrafts && msg.scheduleDrafts.length > 0 && (
                           <div className="rounded-xl bg-white dark:bg-[#18181B] border border-[#0F766E]/40 dark:border-[#14B8A6]/40 p-3.5 space-y-2.5">
                             <p className="text-[11px] font-bold text-[#0F766E] dark:text-[#14B8A6]">
-                              Konfirmasi Jadwal ({msg.scheduleDrafts.length}{" "}
-                              item)
+                              {tr(language, "Konfirmasi Jadwal", "Confirm Schedule")} ({msg.scheduleDrafts.length}{" "}
+                              {tr(language, "item", "item(s)")})
                             </p>
                             {msg.scheduleDrafts.map((sch, idx) => (
                               <div
@@ -538,7 +570,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                                   >
                                     {WEEKDAYS.map((d) => (
                                       <option key={d} value={d}>
-                                        {d}
+                                        {getDayLabel(d, language)}
                                       </option>
                                     ))}
                                   </select>
@@ -594,7 +626,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                               }
                               className="w-full py-2.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
                             >
-                              Simpan ke Jadwal
+                              {tr(language, "Simpan ke Jadwal", "Save to Schedule")}
                             </button>
                           </div>
                         )}
@@ -607,7 +639,7 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                   <div className="flex items-start">
                     <div className="rounded-2xl rounded-bl-md bg-white dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] px-3.5 py-2.5 text-xs text-slate-500 dark:text-zinc-400 inline-flex items-center gap-2">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E] dark:text-[#14B8A6]" />
-                      Alin sedang mengetik...
+                      {tr(language, "Alin sedang mengetik...", "Alin is typing...")}
                     </div>
                   </div>
                 )}
@@ -663,7 +695,11 @@ export function AlinModal({ open, onClose }: AlinModalProps) {
                     handleSend();
                   }
                 }}
-                placeholder="Tanya apa saja ke Alin..."
+                placeholder={tr(
+                  language,
+                  "Tanya apa saja ke Alin...",
+                  "Ask Alin anything..."
+                )}
                 className="flex-1 max-h-28 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-slate-200/70 dark:border-white/[0.08] text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6] resize-none"
               />
 

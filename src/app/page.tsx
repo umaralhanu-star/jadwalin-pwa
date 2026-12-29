@@ -10,7 +10,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { BackNavigationManager, useBackHandler } from "@/lib/backNavigation";
 
 export default function HomePage() {
-  const { hydrated, screen, setScreen, markIntroSeen, completeSplash } =
+  const { hydrated, screen, setScreen, markIntroSeen, completeSplash, language } =
     useApp();
 
   useBackHandler(screen === "register", () => setScreen("login"), 10);
@@ -23,7 +23,13 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-[430px] bg-white dark:bg-[#09090B] shadow-2xl overflow-x-hidden relative">
-      <BackNavigationManager />
+      <BackNavigationManager
+        exitHintText={
+          language === "en"
+            ? "Press back again to exit"
+            : "Tekan kembali sekali lagi untuk keluar"
+        }
+      />
       <AnimatePresence mode="wait">
         {screen === "splash" && (
           <SplashScreen key="splash" onComplete={completeSplash} />

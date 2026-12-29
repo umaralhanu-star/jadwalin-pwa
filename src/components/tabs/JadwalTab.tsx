@@ -21,11 +21,18 @@ import {
   WEEKDAYS,
 } from "@/lib/dateUtils";
 import { getSampleDemoIcs, parseIcsContent } from "@/lib/icsParser";
+import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 export function JadwalTab() {
-  const { academicData, timeFormat, addSchedule, deleteSchedule, importFromIcs } =
-    useApp();
+  const {
+    academicData,
+    timeFormat,
+    language,
+    addSchedule,
+    deleteSchedule,
+    importFromIcs,
+  } = useApp();
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -33,7 +40,7 @@ export function JadwalTab() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const weekDates = useMemo(() => getCurrentWeekDates(now), [now]);
+  const weekDates = useMemo(() => getCurrentWeekDates(now, language), [now, language]);
   const realTodayName = getRealTodayDayName(now);
   const [selectedDay, setSelectedDay] = useState<DayName>(() =>
     getTodayDayName()
@@ -89,7 +96,13 @@ export function JadwalTab() {
     setFormErr(null);
     if (!course.trim()) return;
     if (endTime <= startTime) {
-      setFormErr("Jam selesai harus lebih akhir dari jam mulai.");
+      setFormErr(
+        tr(
+          language,
+          "Jam selesai harus lebih akhir dari jam mulai.",
+          "End time must be later than start time."
+        )
+      );
       return;
     }
     addSchedule({
@@ -110,14 +123,22 @@ export function JadwalTab() {
     if (parsed.tasks.length === 0 && parsed.schedules.length === 0) {
       setIcsFeedback({
         type: "err",
-        text: "Tidak ditemukan acara VEVENT yang valid di file .ics.",
+        text: tr(
+          language,
+          "Tidak ditemukan acara VEVENT yang valid di file .ics.",
+          "No valid VEVENT entries found in the .ics file."
+        ),
       });
       return;
     }
     const res = importFromIcs(parsed);
     setIcsFeedback({
       type: "ok",
-      text: `Berhasil mengimpor ${res.addedSchedules} jadwal dan ${res.addedTasks} tugas.`,
+      text: tr(
+        language,
+        `Berhasil mengimpor ${res.addedSchedules} jadwal dan ${res.addedTasks} tugas.`,
+        `Imported ${res.addedSchedules} schedule(s) and ${res.addedTasks} task(s).`
+      ),
     });
   };
 
@@ -133,7 +154,7 @@ export function JadwalTab() {
           <Upload className="w-3.5 h-3.5" /> .ics
         </button>
         <h1 className="text-base font-bold text-slate-900 dark:text-zinc-50 tracking-tight">
-          Jadwal
+          {tr(language, "Jadwal", "Schedule")}
         </h1>
         <button
           type="button"
@@ -156,7 +177,11 @@ export function JadwalTab() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari mata kuliah atau kegiatan"
+            placeholder={tr(
+              language,
+              "Cari mata kuliah atau kegiatan",
+              "Search courses or activities"
+            )}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] text-sm placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0F766E] dark:focus:border-[#14B8A6]"
           />
         </div>
@@ -215,10 +240,11 @@ export function JadwalTab() {
       {/* Selected Day Header */}
       <div className="flex items-center justify-between pt-1">
         <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-50">
-          {selectedDay}, {selectedDateInfo?.dateNum} {selectedDateInfo?.monthLabel}
+          {getDayLabel(selectedDay, language)}, {selectedDateInfo?.dateNum}{" "}
+          {selectedDateInfo?.monthLabel}
         </h2>
         <span className="text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
-          Pekan ini
+          {tr(language, "Pekan ini", "This week")}
         </span>
       </div>
 
@@ -229,11 +255,18 @@ export function JadwalTab() {
             <Calendar className="w-5 h-5" />
           </div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-            Tidak ada jadwal di hari {selectedDay}
+            {tr(
+              language,
+              `Tidak ada jadwal di hari ${selectedDay}`,
+              `No classes on ${getDayLabel(selectedDay, "en")}`
+            )}
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-            Tambahkan jadwal kuliah manual, impor file <code>.ics</code>, atau
-            gabung Kode Kelas.
+            {tr(
+              language,
+              "Tambahkan jadwal kuliah manual, impor file .ics, atau gabung Kode Kelas.",
+              "Add a class manually, import an .ics file, or join a Class Code."
+            )}
           </p>
           <button
             type="button"
@@ -243,7 +276,11 @@ export function JadwalTab() {
             }}
             className="mt-4 px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs font-bold cursor-pointer"
           >
-            + Tambah Jadwal {selectedDay}
+            {tr(
+              language,
+              `+ Tambah Jadwal ${selectedDay}`,
+              `+ Add ${getDayLabel(selectedDay, "en")} Schedule`
+            )}
           </button>
         </div>
       ) : (
@@ -259,9 +296,9 @@ export function JadwalTab() {
             const isPast = isTodaySelected && sch.endTime <= currentHHMM;
             const isNext = !isOngoing && sch.id === nextScheduleId;
             const statusLabel = isOngoing
-              ? "Berlangsung"
+              ? tr(language, "Berlangsung", "Ongoing")
               : isNext
-              ? "Berikutnya"
+              ? tr(language, "Berikutnya", "Up next")
               : null;
             const startLabel = formatClockTime(sch.startTime, timeFormat);
             const endLabel = formatClockTime(sch.endTime, timeFormat);
@@ -323,14 +360,16 @@ export function JadwalTab() {
           setSelectedItem(null);
           setConfirmDeleteItem(false);
         }}
-        title={selectedItem?.course || "Detail Jadwal"}
-        badge={selectedItem?.day}
+        title={selectedItem?.course || tr(language, "Detail Jadwal", "Schedule Detail")}
+        badge={selectedItem ? getDayLabel(selectedItem.day, language) : undefined}
       >
         {selectedItem && (
           <div className="space-y-4">
             <div className="rounded-xl bg-slate-50 dark:bg-zinc-900 p-3.5 border border-slate-200/70 dark:border-white/[0.08] text-xs space-y-1">
               <p>
-                <span className="text-slate-400 dark:text-zinc-500">Waktu:</span>{" "}
+                <span className="text-slate-400 dark:text-zinc-500">
+                  {tr(language, "Waktu:", "Time:")}
+                </span>{" "}
                 <strong>
                   {formatClockTime(selectedItem.startTime, timeFormat)} –{" "}
                   {formatClockTime(selectedItem.endTime, timeFormat)}
@@ -338,18 +377,26 @@ export function JadwalTab() {
                 </strong>
               </p>
               <p>
-                <span className="text-slate-400 dark:text-zinc-500">Ruang:</span>{" "}
+                <span className="text-slate-400 dark:text-zinc-500">
+                  {tr(language, "Ruang:", "Room:")}
+                </span>{" "}
                 <strong>{selectedItem.room}</strong>
               </p>
               <p>
-                <span className="text-slate-400 dark:text-zinc-500">Jenis:</span>{" "}
-                <strong>{selectedItem.type}</strong>
+                <span className="text-slate-400 dark:text-zinc-500">
+                  {tr(language, "Jenis:", "Type:")}
+                </span>{" "}
+                <strong>{getScheduleTypeLabel(selectedItem.type, language)}</strong>
               </p>
             </div>
             {confirmDeleteItem ? (
               <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-3 space-y-2.5">
                 <p className="text-xs font-semibold text-red-700 dark:text-red-300">
-                  Yakin ingin menghapus jadwal &ldquo;{selectedItem.course}&rdquo;?
+                  {tr(
+                    language,
+                    `Yakin ingin menghapus jadwal "${selectedItem.course}"?`,
+                    `Are you sure you want to delete "${selectedItem.course}"?`
+                  )}
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -357,7 +404,7 @@ export function JadwalTab() {
                     onClick={() => setConfirmDeleteItem(false)}
                     className="flex-1 py-2 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/[0.08] text-xs font-bold cursor-pointer"
                   >
-                    Batal
+                    {tr(language, "Batal", "Cancel")}
                   </button>
                   <button
                     type="button"
@@ -368,7 +415,7 @@ export function JadwalTab() {
                     }}
                     className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
                   >
-                    Ya, Hapus
+                    {tr(language, "Ya, Hapus", "Yes, Delete")}
                   </button>
                 </div>
               </div>
@@ -378,7 +425,8 @@ export function JadwalTab() {
                 onClick={() => setConfirmDeleteItem(true)}
                 className="w-full py-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" /> Hapus Jadwal Ini
+                <Trash2 className="w-4 h-4" />{" "}
+                {tr(language, "Hapus Jadwal Ini", "Delete This Schedule")}
               </button>
             )}
           </div>
@@ -392,26 +440,32 @@ export function JadwalTab() {
           setShowAddModal(false);
           setFormErr(null);
         }}
-        title="Tambah Jadwal Kuliah"
-        badge="Input Manual"
+        title={tr(language, "Tambah Jadwal Kuliah", "Add Class Schedule")}
+        badge={tr(language, "Input Manual", "Manual Input")}
       >
         <form onSubmit={handleAddSchedule} className="space-y-3">
           <div>
             <label className="block text-xs font-bold mb-1">
-              Nama Mata Kuliah / Kegiatan
+              {tr(language, "Nama Mata Kuliah / Kegiatan", "Course / Activity Name")}
             </label>
             <input
               type="text"
               required
               value={course}
               onChange={(e) => setCourse(e.target.value)}
-              placeholder="Mis. Literasi Teknologi Digital"
+              placeholder={tr(
+                language,
+                "Mis. Literasi Teknologi Digital",
+                "e.g. Digital Technology Literacy"
+              )}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
             />
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-bold mb-1">Hari</label>
+              <label className="block text-xs font-bold mb-1">
+                {tr(language, "Hari", "Day")}
+              </label>
               <select
                 value={day}
                 onChange={(e) => setDay(e.target.value as DayName)}
@@ -419,13 +473,15 @@ export function JadwalTab() {
               >
                 {WEEKDAYS.map((d) => (
                   <option key={d} value={d}>
-                    {d}
+                    {getDayLabel(d, language)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold mb-1">Jenis</label>
+              <label className="block text-xs font-bold mb-1">
+                {tr(language, "Jenis", "Type")}
+              </label>
               <select
                 value={type}
                 onChange={(e) =>
@@ -433,15 +489,17 @@ export function JadwalTab() {
                 }
                 className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
               >
-                <option value="Kuliah">Kuliah</option>
-                <option value="Praktikum">Praktikum</option>
-                <option value="Kegiatan">Kegiatan</option>
+                <option value="Kuliah">{getScheduleTypeLabel("Kuliah", language)}</option>
+                <option value="Praktikum">{getScheduleTypeLabel("Praktikum", language)}</option>
+                <option value="Kegiatan">{getScheduleTypeLabel("Kegiatan", language)}</option>
               </select>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-bold mb-1">Mulai</label>
+              <label className="block text-xs font-bold mb-1">
+                {tr(language, "Mulai", "Start")}
+              </label>
               <input
                 type="time"
                 value={startTime}
@@ -453,7 +511,9 @@ export function JadwalTab() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold mb-1">Selesai</label>
+              <label className="block text-xs font-bold mb-1">
+                {tr(language, "Selesai", "End")}
+              </label>
               <input
                 type="time"
                 value={endTime}
@@ -472,7 +532,9 @@ export function JadwalTab() {
             </p>
           )}
           <div>
-            <label className="block text-xs font-bold mb-1">Ruangan</label>
+            <label className="block text-xs font-bold mb-1">
+              {tr(language, "Ruangan", "Room")}
+            </label>
             <input
               type="text"
               value={room}
@@ -485,7 +547,7 @@ export function JadwalTab() {
             type="submit"
             className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm cursor-pointer"
           >
-            Simpan Jadwal
+            {tr(language, "Simpan Jadwal", "Save Schedule")}
           </button>
         </form>
       </BottomSheet>
@@ -497,13 +559,16 @@ export function JadwalTab() {
           setShowIcsModal(false);
           setIcsFeedback(null);
         }}
-        title="Impor Jadwal (.ics)"
-        badge="Kalender Kampus / Google"
+        title={tr(language, "Impor Jadwal (.ics)", "Import Schedule (.ics)")}
+        badge={tr(language, "Kalender Kampus / Google", "Campus / Google Calendar")}
       >
         <div className="space-y-3 text-xs">
           <p className="text-slate-500 dark:text-zinc-400">
-            Unggah file <code>.ics</code> untuk langsung mengisi jadwal kuliah &amp;
-            deadline tugasmu.
+            {tr(
+              language,
+              "Unggah file .ics untuk langsung mengisi jadwal kuliah & deadline tugasmu.",
+              "Upload an .ics file to automatically populate your class schedules and deadlines."
+            )}
           </p>
           <input
             ref={fileInputRef}
@@ -528,14 +593,15 @@ export function JadwalTab() {
             onClick={() => fileInputRef.current?.click()}
             className="w-full py-3.5 rounded-xl border border-dashed border-[#0F766E]/50 dark:border-[#14B8A6]/40 bg-slate-50 dark:bg-zinc-900 text-[#0F766E] dark:text-[#14B8A6] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <Upload className="w-4 h-4" /> Pilih File .ics
+            <Upload className="w-4 h-4" />{" "}
+            {tr(language, "Pilih File .ics", "Choose .ics File")}
           </button>
           <button
             type="button"
             onClick={() => handleIcsText(getSampleDemoIcs())}
             className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold cursor-pointer"
           >
-            Coba Impor File .ics Contoh
+            {tr(language, "Coba Impor File .ics Contoh", "Try Sample .ics Import")}
           </button>
           {icsFeedback && (
             <div

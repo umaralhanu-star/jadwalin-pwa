@@ -2,6 +2,10 @@ export type ThemeMode = "light" | "dark";
 
 export type TimeFormat = "24h" | "12h";
 
+export type Language = "id" | "en";
+
+export type WaReminderLeadTime = "48h" | "24h" | "12h";
+
 export type AppScreen = "splash" | "intro" | "login" | "register" | "app";
 
 export type BottomTab = "home" | "tugas" | "jadwal" | "kelas" | "profil";
@@ -21,6 +25,7 @@ export interface UserAccount {
   avatarUrl?: string;
   waNumber?: string;
   waReminderEnabled: boolean;
+  waReminderLeadTime?: WaReminderLeadTime;
   privacyAccepted: boolean;
   createdAt: string;
 }

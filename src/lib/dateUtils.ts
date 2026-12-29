@@ -1,4 +1,11 @@
-import { DayName, TaskItem, TaskStatus, TimeFormat } from "@/types/jadwalin";
+import {
+  DayName,
+  Language,
+  TaskItem,
+  TaskStatus,
+  TimeFormat,
+} from "@/types/jadwalin";
+import { getDayShortLabel } from "@/lib/i18n";
 
 export const WEEKDAYS: DayName[] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"];
 
@@ -52,7 +59,10 @@ export function toLocalDatetimeInput(input?: Date | string): string {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
 
-export function getCurrentWeekDates(now: Date = new Date()): {
+export function getCurrentWeekDates(
+  now: Date = new Date(),
+  lang: Language = "id"
+): {
   day: DayName;
   short: string;
   dateNum: number;
@@ -64,14 +74,16 @@ export function getCurrentWeekDates(now: Date = new Date()): {
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   monday.setDate(monday.getDate() + diffToMonday);
 
-  const monthFmt = new Intl.DateTimeFormat("id-ID", { month: "long" });
+  const monthFmt = new Intl.DateTimeFormat(lang === "en" ? "en-US" : "id-ID", {
+    month: "long",
+  });
 
   return WEEKDAYS.map((day, idx) => {
     const d = new Date(monday);
     d.setDate(monday.getDate() + idx);
     return {
       day,
-      short: DAY_SHORT[day],
+      short: getDayShortLabel(day, lang),
       dateNum: d.getDate(),
       monthLabel: monthFmt.format(d),
       date: d,
@@ -102,7 +114,8 @@ export function formatClockTime(
 
 export function formatDeadlineRelative(
   iso: string,
-  timeFormat: TimeFormat = "24h"
+  timeFormat: TimeFormat = "24h",
+  lang: Language = "id"
 ): {
   label: string;
   timeText: string;
@@ -110,7 +123,11 @@ export function formatDeadlineRelative(
 } {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) {
-    return { label: "Segera", timeText: "-", isUrgent: false };
+    return {
+      label: lang === "en" ? "Soon" : "Segera",
+      timeText: "-",
+      isUrgent: false,
+    };
   }
 
   const now = new Date();
@@ -128,33 +145,52 @@ export function formatDeadlineRelative(
       : `${hh}.${mm} WIB`;
 
   if (diffDays < 0) {
-    return { label: "Terlewat", timeText, isUrgent: true };
+    return {
+      label: lang === "en" ? "Overdue" : "Terlewat",
+      timeText,
+      isUrgent: true,
+    };
   }
   if (diffDays === 0) {
-    return { label: "Hari ini", timeText, isUrgent: true };
+    return {
+      label: lang === "en" ? "Today" : "Hari ini",
+      timeText,
+      isUrgent: true,
+    };
   }
   if (diffDays === 1) {
-    return { label: "Besok", timeText, isUrgent: true };
+    return {
+      label: lang === "en" ? "Tomorrow" : "Besok",
+      timeText,
+      isUrgent: true,
+    };
   }
   if (diffDays <= 2) {
-    return { label: `H-${diffDays}`, timeText, isUrgent: true };
+    return {
+      label: lang === "en" ? `In ${diffDays}d` : `H-${diffDays}`,
+      timeText,
+      isUrgent: true,
+    };
   }
 
-  const formatted = new Intl.DateTimeFormat("id-ID", {
+  const formatted = new Intl.DateTimeFormat(lang === "en" ? "en-US" : "id-ID", {
     day: "numeric",
     month: "short",
   }).format(d);
   return { label: formatted, timeText, isUrgent: false };
 }
 
-export function getStatusLabel(status: TaskStatus): string {
+export function getStatusLabel(
+  status: TaskStatus,
+  lang: Language = "id"
+): string {
   switch (status) {
     case "belum_mulai":
-      return "Belum mulai";
+      return lang === "en" ? "Not started" : "Belum mulai";
     case "dikerjakan":
-      return "Dikerjakan";
+      return lang === "en" ? "In progress" : "Dikerjakan";
     case "selesai":
-      return "Selesai";
+      return lang === "en" ? "Done" : "Selesai";
   }
 }
 

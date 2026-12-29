@@ -8,6 +8,7 @@ import {
   ClassAnnouncement,
   ClassRoom,
   DayName,
+  Language,
   ScheduleItem,
   StudyGroup,
   TaskItem,
@@ -16,6 +17,7 @@ import {
   TimeFormat,
   UserAcademicData,
   UserAccount,
+  WaReminderLeadTime,
 } from "@/types/jadwalin";
 import { isTaskUrgent } from "@/lib/dateUtils";
 import {
@@ -49,6 +51,8 @@ interface AppContextValue {
   setThemeMode: (mode: ThemeMode) => void;
   timeFormat: TimeFormat;
   setTimeFormat: (fmt: TimeFormat) => void;
+  language: Language;
+  setLanguage: (lang: Language) => void;
 
   screen: AppScreen;
   setScreen: (screen: AppScreen) => void;
@@ -81,6 +85,7 @@ interface AppContextValue {
     avatarUrl?: string | null;
     waNumber?: string;
     waReminderEnabled?: boolean;
+    waReminderLeadTime?: WaReminderLeadTime;
   }) => void;
   changePassword: (
     oldPassword: string,
@@ -153,6 +158,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [timeFormat, setTimeFormatState] = useState<TimeFormat>("24h");
+  const [language, setLanguageState] = useState<Language>("id");
   const [screen, setScreen] = useState<AppScreen>("splash");
   const [prefilledEmail, setPrefilledEmail] = useState("");
   const [activeTab, setActiveTabState] = useState<BottomTab>("home");
@@ -242,6 +248,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     setTimeFormatState(storedTimeFormat === "12h" ? "12h" : "24h");
 
+    const storedLang = safeReadJSON<Language>(STORAGE_KEYS.LANGUAGE, "id");
+    const validLang: Language = storedLang === "en" ? "en" : "id";
+    setLanguageState(validLang);
+    document.documentElement.lang = validLang;
+
     let storedUsers = safeReadJSON<UserAccount[]>(STORAGE_KEYS.USERS, []);
     if (!storedUsers.some((u) => u.id === DEMO_USER_ID)) {
       storedUsers = [DEMO_USER_ACCOUNT, ...storedUsers];
@@ -316,6 +327,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setTimeFormat = useCallback((fmt: TimeFormat) => {
     setTimeFormatState(fmt);
     safeWriteJSON(STORAGE_KEYS.TIME_FORMAT, fmt);
+  }, []);
+
+  const setLanguage = useCallback((lang: Language) => {
+    setLanguageState(lang);
+    safeWriteJSON(STORAGE_KEYS.LANGUAGE, lang);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = lang;
+    }
   }, []);
 
   const markIntroSeen = useCallback(() => {
@@ -1049,6 +1068,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setThemeMode,
         timeFormat,
         setTimeFormat,
+        language,
+        setLanguage,
         screen,
         setScreen,
         prefilledEmail,

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { Download, Share, X } from "lucide-react";
+import { useApp } from "@/context/AppContext";
+import { tr } from "@/lib/i18n";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -11,6 +13,7 @@ interface BeforeInstallPromptEvent extends Event {
 const DISMISS_KEY = "jadwalin_pwa_banner_dismissed";
 
 export function PwaInstallBanner() {
+  const { language } = useApp();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isIosSafari, setIsIosSafari] = useState(false);
@@ -80,12 +83,20 @@ export function PwaInstallBanner() {
       <div className="rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-xs">
         <div className="min-w-0">
           <p className="text-xs font-bold text-slate-900 dark:text-zinc-50">
-            Pasang Jadwalin (Layar Penuh)
+            {tr(language, "Pasang Jadwalin (Layar Penuh)", "Install Jadwalin (Full Screen)")}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-snug mt-0.5">
             {isIosSafari
-              ? "Ketuk tombol Share lalu pilih Add to Home Screen."
-              : "Instal sebagai aplikasi penuh tanpa taskbar Chrome."}
+              ? tr(
+                  language,
+                  "Ketuk tombol Share lalu pilih Add to Home Screen.",
+                  "Tap the Share button then select Add to Home Screen."
+                )
+              : tr(
+                  language,
+                  "Instal sebagai aplikasi penuh tanpa taskbar Chrome.",
+                  "Install as a full-screen app without browser chrome."
+                )}
           </p>
         </div>
 
@@ -96,7 +107,7 @@ export function PwaInstallBanner() {
               onClick={handleInstall}
               className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" /> Instal
+              <Download className="w-3.5 h-3.5" /> {tr(language, "Instal", "Install")}
             </button>
           ) : (
             <span className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-zinc-800 text-[#0F766E] dark:text-[#14B8A6] flex items-center justify-center">

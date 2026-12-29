@@ -70,7 +70,11 @@ export function useBackHandler(
  * Intercepts Back presses to close overlays, step back through sub-views/tabs,
  * and asks for a double-back confirmation before exiting the PWA from root.
  */
-export function BackNavigationManager() {
+export function BackNavigationManager({
+  exitHintText = "Tekan kembali sekali lagi untuk keluar",
+}: {
+  exitHintText?: string;
+}) {
   const [showExitHint, setShowExitHint] = useState(false);
   const exitArmedRef = useRef(false);
   const exitTimerRef = useRef<number | null>(null);
@@ -153,7 +157,7 @@ export function BackNavigationManager() {
           className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] pointer-events-none"
         >
           <div className="px-4 py-2 rounded-full bg-zinc-900/90 dark:bg-zinc-100/95 text-white dark:text-zinc-900 text-xs font-semibold shadow-lg backdrop-blur-md whitespace-nowrap">
-            Tekan kembali sekali lagi untuk keluar
+            {exitHintText}
           </div>
         </motion.div>
       )}

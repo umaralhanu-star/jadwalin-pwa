@@ -19,6 +19,7 @@ import {
 import { useApp } from "@/context/AppContext";
 import { JadwalinLogo } from "@/components/brand/JadwalinLogo";
 import { useBackHandler } from "@/lib/backNavigation";
+import { tr } from "@/lib/i18n";
 
 function AuthHeader({ compact = false }: { compact?: boolean }) {
   return (
@@ -53,6 +54,7 @@ export function LoginScreen() {
     prefilledEmail,
     setPrefilledEmail,
     setScreen,
+    language,
     loginWithEmail,
     resetLocalPassword,
     loginWithGoogleSim,
@@ -93,16 +95,16 @@ export function LoginScreen() {
       <div className="flex-1 px-6 pt-6 pb-safe flex flex-col justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-[#0D7A6F] dark:text-[#2DD4BF] tracking-tight">
-            Masuk
+            {tr(language, "Masuk", "Log In")}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Kelola tugas dan jadwal kuliahmu
+            {tr(language, "Kelola tugas dan jadwal kuliahmu", "Manage your tasks and class schedules")}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                Email atau username
+                {tr(language, "Email atau username", "Email or username")}
               </label>
               <input
                 type="text"
@@ -111,14 +113,14 @@ export function LoginScreen() {
                   setEmail(e.target.value);
                   setError(null);
                 }}
-                placeholder="Masukkan email kampus atau username"
+                placeholder={tr(language, "Masukkan email kampus atau username", "Enter campus email or username")}
                 className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F] dark:focus:border-[#2DD4BF] transition-all"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                Kata sandi
+                {tr(language, "Kata sandi", "Password")}
               </label>
               <div className="relative">
                 <input
@@ -128,7 +130,7 @@ export function LoginScreen() {
                     setPassword(e.target.value);
                     setError(null);
                   }}
-                  placeholder="Masukkan kata sandi"
+                  placeholder={tr(language, "Masukkan kata sandi", "Enter your password")}
                   className="w-full px-4 py-3 pr-11 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F] dark:focus:border-[#2DD4BF] transition-all"
                 />
                 <button
@@ -150,7 +152,7 @@ export function LoginScreen() {
                   onClick={() => setActiveModal("forgot")}
                   className="text-xs font-bold text-[#0D7A6F] dark:text-[#2DD4BF] hover:underline cursor-pointer"
                 >
-                  Lupa kata sandi?
+                  {tr(language, "Lupa kata sandi?", "Forgot password?")}
                 </button>
               </div>
             </div>
@@ -187,7 +189,7 @@ export function LoginScreen() {
               type="submit"
               className="w-full py-3.5 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer"
             >
-              Masuk
+              {tr(language, "Masuk", "Log In")}
             </button>
           </form>
 
@@ -195,7 +197,7 @@ export function LoginScreen() {
           <div className="flex items-center gap-3 my-5">
             <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
             <span className="text-[11px] font-medium text-slate-400">
-              atau masuk dengan
+              {tr(language, "atau masuk dengan", "or sign in with")}
             </span>
             <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
           </div>
@@ -220,13 +222,13 @@ export function LoginScreen() {
         </div>
 
         <div className="pt-6 pb-3 text-center text-xs text-slate-500 dark:text-slate-400">
-          <p>Belum punya akun?</p>
+          <p>{tr(language, "Belum punya akun?", "Don't have an account yet?")}</p>
           <button
             type="button"
             onClick={() => goToRegister(email)}
             className="mt-0.5 text-sm font-bold text-[#0D7A6F] dark:text-[#2DD4BF] hover:underline cursor-pointer"
           >
-            Daftar
+            {tr(language, "Daftar", "Sign Up")}
           </button>
         </div>
       </div>
@@ -262,6 +264,7 @@ export function RegisterScreen() {
     prefilledEmail,
     setPrefilledEmail,
     setScreen,
+    language,
     checkEmailExists,
     registerWithEmail,
   } = useApp();
@@ -312,29 +315,33 @@ export function RegisterScreen() {
       <div className="flex-1 px-6 pt-5 pb-safe flex flex-col justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-[#0D7A6F] dark:text-[#2DD4BF] tracking-tight">
-            Buat Akun
+            {tr(language, "Buat Akun", "Create Account")}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Mulai rapikan jadwal & tugas kuliahmu dari nol
+            {tr(
+              language,
+              "Mulai rapikan jadwal & tugas kuliahmu dari nol",
+              "Start organizing your classes & assignments from scratch"
+            )}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-                Nama lengkap / panggilan
+                {tr(language, "Nama lengkap / panggilan", "Full name / nickname")}
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Mis. Zidan atau Nabila"
+                placeholder={tr(language, "Mis. Zidan atau Nabila", "e.g. Zidan or Nabila")}
                 className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-                Email kampus / pribadi
+                {tr(language, "Email kampus / pribadi", "Campus / personal email")}
               </label>
               <input
                 type="email"
@@ -467,19 +474,19 @@ export function RegisterScreen() {
               type="submit"
               className="w-full py-3.5 rounded-full bg-[#0D7A6F] hover:bg-[#0A645B] active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-[#0D7A6F]/20 transition-all cursor-pointer"
             >
-              Buat Akun
+              {tr(language, "Buat Akun", "Create Account")}
             </button>
           </form>
         </div>
 
         <div className="pt-5 pb-3 text-center text-xs text-slate-500 dark:text-slate-400">
-          <p>Sudah punya akun?</p>
+          <p>{tr(language, "Sudah punya akun?", "Already have an account?")}</p>
           <button
             type="button"
             onClick={() => goToLogin(email)}
             className="mt-0.5 text-sm font-bold text-[#0D7A6F] dark:text-[#2DD4BF] hover:underline cursor-pointer"
           >
-            Masuk
+            {tr(language, "Masuk", "Log In")}
           </button>
         </div>
       </div>

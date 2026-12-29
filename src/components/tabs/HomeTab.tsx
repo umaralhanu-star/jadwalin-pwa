@@ -12,6 +12,7 @@ import {
   getStatusLabel,
   isTaskUrgent,
 } from "@/lib/dateUtils";
+import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
 import type { ScheduleItem, TaskItem, TaskStatus } from "@/types/jadwalin";
 
 interface HomeTabProps {
@@ -22,19 +23,27 @@ interface HomeTabProps {
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
 
-function SectionTitle({ title, onClick }: { title: string; onClick: () => void }) {
+function SectionTitle({
+  title,
+  actionLabel,
+  onClick,
+}: {
+  title: string;
+  actionLabel: string;
+  onClick: () => void;
+}) {
   return (
     <div className="flex items-center justify-between gap-2 mb-2">
       <h2 className="text-[17px] font-bold tracking-tight">{title}</h2>
       <button onClick={onClick} className={`py-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}>
-        Lihat semua
+        {actionLabel}
       </button>
     </div>
   );
 }
 
 export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
-  const { currentUser, academicData, hasUnreadNotifs, timeFormat,
+  const { currentUser, academicData, hasUnreadNotifs, timeFormat, language,
     setActiveTab, updateTaskStatus } = useApp();
   const [query, setQuery] = useState("");
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
@@ -72,42 +81,47 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
     <div>
       <header className="rounded-b-[28px] bg-teal-brand dark:bg-[#115E59] px-6 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6 text-white">
         <div className="flex items-center justify-between mb-5">
-          <JadwalinLogo variant="light" size="sm" />
-          <div className="flex items-center gap-3">
-            <button aria-label="Notifikasi" onClick={onOpenNotifs}
-              className="relative grid size-10 place-items-center rounded-full bg-white/10 hover:bg-white/20 cursor-pointer">
-              <Bell size={19} />
-              {hasUnreadNotifs && <span className="absolute top-2 right-2 size-2 rounded-full bg-red-400 ring-2 ring-teal-brand" />}
-            </button>
-            <button aria-label="Buka profil" onClick={() => setActiveTab("profil")}
-              className="size-10 rounded-full overflow-hidden bg-amber-brand text-zinc-950 font-bold cursor-pointer">
-              {currentUser?.avatarUrl
-                ? <img src={currentUser.avatarUrl} alt="" className="size-full object-cover" />
-                : (currentUser?.name || "J").charAt(0).toUpperCase()}
-            </button>
-          </div>
+          <JadwalinLogo variant="light" size="md" />
+          <button
+            type="button"
+            aria-label={tr(language, "Notifikasi", "Notifications")}
+            onClick={onOpenNotifs}
+            className="relative grid size-10 place-items-center rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+          >
+            <Bell size={19} />
+            {hasUnreadNotifs && (
+              <span className="absolute top-2 right-2 size-2 rounded-full bg-red-400 ring-2 ring-teal-brand dark:ring-[#115E59]" />
+            )}
+          </button>
         </div>
         <p className="text-[13px] font-medium text-white/85">
-          {now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}
+          {now.toLocaleDateString(language === "en" ? "en-US" : "id-ID", { weekday: "long", day: "numeric", month: "long" })}
         </p>
         <h1 className="mt-1 text-[28px] leading-tight font-bold tracking-tight break-words">
-          Halo, {currentUser?.name || "Mahasiswa"}
+          {tr(language, "Halo", "Hello")}, {currentUser?.name || tr(language, "Mahasiswa", "Student")}
         </h1>
         <p className="mt-1 text-[13px] text-white/85">
-          {isEmpty ? "Yuk, susun agenda kuliahmu." : `${todaysClasses.length} kelas hari ini · ${urgent.length} tugas mendesak`}
+          {isEmpty
+            ? tr(language, "Yuk, susun agenda kuliahmu.", "Let's organize your academic schedule.")
+            : tr(
+                language,
+                `${todaysClasses.length} kelas hari ini · ${urgent.length} tugas mendesak`,
+                `${todaysClasses.length} classes today · ${urgent.length} urgent tasks`
+              )}
         </p>
         <label className="mt-5 flex items-center gap-3 rounded-2xl bg-white dark:bg-black/20 px-4 text-slate-900 dark:text-white focus-within:ring-2 ring-amber-brand">
           <Search size={18} className="shrink-0 text-slate-500 dark:text-white/80" />
           <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-            aria-label="Cari tugas atau kelas hari ini" placeholder="Cari tugas atau kelas hari ini"
+            aria-label={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
+            placeholder={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
             className="h-12 min-w-0 w-full bg-transparent text-sm placeholder:text-slate-500 dark:placeholder:text-white/80 outline-none" />
         </label>
         <button onClick={onOpenAlin}
           className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-white/[0.12] hover:bg-white/20 transition-colors duration-200 px-4 py-3 text-left cursor-pointer">
           <JadwalinStar size={22} className="shrink-0" />
           <span className="flex-1">
-            <span className="block font-bold text-[15px]">Tanya Alin AI</span>
-            <span className="block text-[13px] text-white/90">Catat tugas atau pindai KRS</span>
+            <span className="block font-bold text-[15px]">{tr(language, "Tanya Alin AI", "Ask Alin AI")}</span>
+            <span className="block text-[13px] text-white/90">{tr(language, "Catat tugas atau pindai KRS", "Add tasks or scan your schedule")}</span>
           </span>
           <ArrowRight size={19} />
         </button>
@@ -116,26 +130,36 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
       <div className="px-6 pt-6 space-y-6">
         {isEmpty ? (
           <section className="text-center pt-3">
-            <h2 className="font-bold text-lg">Mulai dari agenda pertamamu</h2>
-            <p className={`mt-2 text-sm ${muted}`}>Tambah tugas, impor kalender, atau gabung kelas untuk menerima jadwal.</p>
+            <h2 className="font-bold text-lg">{tr(language, "Mulai dari agenda pertamamu", "Start with your first agenda")}</h2>
+            <p className={`mt-2 text-sm ${muted}`}>{tr(language, "Tambah tugas, impor kalender, atau gabung kelas untuk menerima jadwal.", "Add a task, import a calendar, or join a class to sync schedules.")}</p>
             <button onClick={() => setActiveTab("tugas")} className="mt-5 flex items-center gap-2 justify-center w-full py-3 bg-teal-brand text-white rounded-xl font-semibold text-sm cursor-pointer">
-              <Plus size={18} /> Tambah tugas atau impor .ics
+              <Plus size={18} /> {tr(language, "Tambah tugas atau impor .ics", "Add task or import .ics")}
             </button>
             <button onClick={() => setActiveTab("kelas")} className={`flex items-center gap-2 justify-center w-full py-3 font-semibold text-sm cursor-pointer ${accent}`}>
-              <Users size={18} /> Gabung dengan kode kelas
+              <Users size={18} /> {tr(language, "Gabung dengan kode kelas", "Join with class code")}
             </button>
           </section>
         ) : (
           <>
             <section>
-              <SectionTitle title="Jadwal Hari Ini" onClick={() => setActiveTab("jadwal")} />
+              <SectionTitle
+                title={tr(language, "Jadwal Hari Ini", "Today's Schedule")}
+                actionLabel={tr(language, "Lihat semua", "See all")}
+                onClick={() => setActiveTab("jadwal")}
+              />
               {!schedules.length && <p className={`text-sm ${muted}`}>
-                {q ? "Tidak ada kelas yang cocok hari ini." : "Tidak ada kelas hari ini."}
+                {q
+                  ? tr(language, "Tidak ada kelas yang cocok hari ini.", "No matching classes today.")
+                  : tr(language, "Tidak ada kelas hari ini.", "No classes today.")}
               </p>}
               {schedules.map(s => {
                 const past = s.endTime <= time;
                 const active = !past && s.startTime <= time;
-                const label = active ? "Sedang berlangsung" : next === s ? "Berikutnya" : "";
+                const label = active
+                  ? tr(language, "Sedang berlangsung", "In progress")
+                  : next === s
+                  ? tr(language, "Berikutnya", "Up next")
+                  : "";
                 return (
                   <button key={s.id} onClick={() => setSchedule(s)}
                     className={`group grid grid-cols-[auto_12px_1fr] gap-x-3 w-full text-left pt-1 pb-5 last:pb-0 cursor-pointer ${past ? muted : ""}`}>
@@ -157,14 +181,25 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
               })}
             </section>
             <section>
-              <SectionTitle title={`${q ? "Hasil tugas" : "Tugas Terdekat"} (${tasks.length})`} onClick={() => setActiveTab("tugas")} />
-              {!tasks.length && <p className={`text-sm ${muted}`}>{q ? "Tidak ada tugas yang cocok." : "Tidak ada tugas mendesak hingga lusa."}</p>}
+              <SectionTitle
+                title={`${q ? tr(language, "Hasil tugas", "Matching tasks") : tr(language, "Tugas Terdekat", "Upcoming Tasks")} (${tasks.length})`}
+                actionLabel={tr(language, "Lihat semua", "See all")}
+                onClick={() => setActiveTab("tugas")}
+              />
+              {!tasks.length && <p className={`text-sm ${muted}`}>
+                {q
+                  ? tr(language, "Tidak ada tugas yang cocok.", "No matching tasks.")
+                  : tr(language, "Tidak ada tugas mendesak hingga lusa.", "No urgent tasks in the next 2 days.")}
+              </p>}
               <div className="divide-y divide-slate-200 dark:divide-zinc-800">
                 {tasks.map(task => {
-                  const dl = formatDeadlineRelative(task.deadline, timeFormat);
-                  const date = Date.parse(task.deadline) < now.getTime() ? "Terlewat" : dl.label;
-                  const color = date === "Hari ini" || date === "Terlewat"
-                    ? "text-red-700 dark:text-red-400" : date === "Besok"
+                  const dl = formatDeadlineRelative(task.deadline, timeFormat, language);
+                  const isOverdue = Date.parse(task.deadline) < now.getTime();
+                  const date = isOverdue ? tr(language, "Terlewat", "Overdue") : dl.label;
+                  const isTodayOrOverdue = isOverdue || date === "Hari ini" || date === "Today";
+                  const isTomorrow = date === "Besok" || date === "Tomorrow";
+                  const color = isTodayOrOverdue
+                    ? "text-red-700 dark:text-red-400" : isTomorrow
                     ? "text-orange-700 dark:text-orange-400" : muted;
                   return (
                     <button key={task.id} onClick={() => setSelectedTask(task)}
@@ -172,7 +207,7 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
                       <span aria-hidden="true" className={`mt-0.5 size-[18px] shrink-0 rounded-full border-2 overflow-hidden ${task.status === "dikerjakan" ? accent : "text-slate-400"}`}>
                         {task.status === "dikerjakan" && <span className="block w-1/2 h-full bg-current" />}
                       </span>
-                      <span className="sr-only">{getStatusLabel(task.status)}</span>
+                      <span className="sr-only">{getStatusLabel(task.status, language)}</span>
                       <span className="min-w-0 flex-1 break-words">
                         <span className="block text-[15px] font-semibold group-hover:underline">{task.title}</span>
                         <span className={`block mt-1 text-[13px] ${muted}`}>{task.course}</span>
@@ -189,9 +224,14 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
           </>
         )}
       </div>
-      <BottomSheet open={!!schedule} onClose={() => setSchedule(null)} title={schedule?.course || "Detail Jadwal"} badge={schedule?.type}>
+      <BottomSheet
+        open={!!schedule}
+        onClose={() => setSchedule(null)}
+        title={schedule?.course || tr(language, "Detail Jadwal", "Schedule Detail")}
+        badge={schedule ? getScheduleTypeLabel(schedule.type, language) : undefined}
+      >
         {schedule && <div className="space-y-2 text-sm">
-          <p>{schedule.day}, {clock(schedule.startTime)} – {clock(schedule.endTime)}</p>
+          <p>{getDayLabel(schedule.day, language)}, {clock(schedule.startTime)} – {clock(schedule.endTime)}</p>
           <p>{schedule.room}</p>
           {schedule.lecturer && <p>{schedule.lecturer}</p>}
         </div>}
@@ -200,27 +240,29 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
       <BottomSheet
         open={Boolean(selectedTask)}
         onClose={() => setSelectedTask(null)}
-        title={selectedTask?.title || "Detail Tugas"}
+        title={selectedTask?.title || tr(language, "Detail Tugas", "Task Detail")}
         badge={selectedTask?.course}
       >
         {selectedTask && (
           <div className="space-y-4">
             <p className="text-xs text-slate-500 dark:text-zinc-400">
-              Deadline:{" "}
+              {tr(language, "Deadline:", "Due:")}{" "}
               <strong className="text-slate-900 dark:text-zinc-100">
-                {formatDeadlineRelative(selectedTask.deadline, timeFormat).label},{" "}
-                {formatDeadlineRelative(selectedTask.deadline, timeFormat).timeText}
+                {formatDeadlineRelative(selectedTask.deadline, timeFormat, language).label},{" "}
+                {formatDeadlineRelative(selectedTask.deadline, timeFormat, language).timeText}
               </strong>
             </p>
 
             <div>
-              <p className="text-xs font-bold mb-2">Ubah Status Pengerjaan</p>
+              <p className="text-xs font-bold mb-2">
+                {tr(language, "Ubah Status Pengerjaan", "Update Progress Status")}
+              </p>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    { id: "belum_mulai", label: "Belum mulai" },
-                    { id: "dikerjakan", label: "Dikerjakan" },
-                    { id: "selesai", label: "Selesai" },
+                    { id: "belum_mulai", label: getStatusLabel("belum_mulai", language) },
+                    { id: "dikerjakan", label: getStatusLabel("dikerjakan", language) },
+                    { id: "selesai", label: getStatusLabel("selesai", language) },
                   ] as { id: TaskStatus; label: string }[]
                 ).map((st) => (
                   <button
@@ -248,7 +290,7 @@ export function HomeTab({ onOpenAlin, onOpenNotifs }: HomeTabProps) {
               rel="noopener noreferrer"
               className="w-full py-3 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-sm inline-flex items-center justify-center gap-2"
             >
-              <ExternalLink className="w-4 h-4" /> Buka di Elena
+              <ExternalLink className="w-4 h-4" /> {tr(language, "Buka di Elena", "Open in Elena")}
             </a>
           </div>
         )}
