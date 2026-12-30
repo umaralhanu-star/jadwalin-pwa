@@ -1,7 +1,15 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { CheckCircle2, Clock, ExternalLink, MessageCircle, Send } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  Send,
+} from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { formatDeadlineRelative } from "@/lib/dateUtils";
@@ -17,6 +25,11 @@ interface WhatsAppReminderModalProps {
   open: boolean;
   onClose: () => void;
 }
+
+type TestFeedback = {
+  tone: "success" | "info" | "error";
+  text: string;
+} | null;
 
 export function WhatsAppReminderModal({
   open,
@@ -36,14 +49,16 @@ export function WhatsAppReminderModal({
   const [leadTime, setLeadTime] = useState<WaReminderLeadTime>(
     currentUser?.waReminderLeadTime || "48h"
   );
-  const [simToast, setSimToast] = useState<string | null>(null);
+  const [sendingTest, setSendingTest] = useState(false);
+  const [feedback, setFeedback] = useState<TestFeedback>(null);
 
   useEffect(() => {
     if (open) {
       setWaNumber(currentUser?.waNumber || "");
       setEnabled(Boolean(currentUser?.waReminderEnabled));
       setLeadTime(currentUser?.waReminderLeadTime || "48h");
-      setSimToast(null);
+      setFeedback(null);
+      setSendingTest(false);
     }
   }, [open, currentUser]);
 
@@ -96,30 +111,96 @@ export function WhatsAppReminderModal({
     onClose();
   };
 
-  const handleSimulateTest = () => {
-    if (waNumber.trim().length < 9) {
-      setSimToast(
-        tr(
+  const handleSendTest = async () => {
+    const trimmed = waNumber.trim();
+    if (trimmed.replace(/[^0-9]/g, "").length < 9) {
+      setFeedback({
+        tone: "error",
+        text: tr(
           language,
           "Masukkan nomor WhatsApp yang valid terlebih dahulu.",
           "Please enter a valid WhatsApp number first."
-        )
-      );
+        ),
+      });
       return;
     }
+
+    // Persist the updated number & preference first so webhook / scheduler stay in sync
     updateCurrentUserProfile({
-      waNumber: waNumber.trim(),
+      waNumber: trimmed,
       waReminderEnabled: true,
       waReminderLeadTime: leadTime,
     });
     setEnabled(true);
-    setSimToast(
-      tr(
-        language,
-        `Simulasi notifikasi WA (${leadShort}) terkirim ke ${waNumber.trim()}!`,
-        `Simulated WA notification (${leadShort}) sent to ${waNumber.trim()}!`
-      )
-    );
+    setSendingTest(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch("/api/whatsapp/send-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          waNumber: trimmed,
+          leadTime,
+          userName: currentUser?.name,
+          language,
+          timeFormat,
+          nextTask: nextTask
+            ? {
+                id: nextTask.id,
+                title: nextTask.title,
+                course: nextTask.course,
+                deadline: nextTask.deadline,
+                elenaUrl: nextTask.elenaUrl,
+              }
+            : null,
+        }),
+      });
+
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        mode?: "fonnte" | "simulation" | "demo_simulation";
+        message?: string;
+        messageEn?: string;
+        error?: string;
+        errorEn?: string;
+      } | null;
+
+      if (!res.ok || !data?.ok) {
+        setFeedback({
+          tone: "error",
+          text:
+            (language === "en" ? data?.errorEn || data?.error : data?.error) ||
+            tr(
+              language,
+              "Gagal mengirim pesan uji WhatsApp. Coba lagi sebentar.",
+              "Failed to send test WhatsApp message. Please try again."
+            ),
+        });
+        return;
+      }
+
+      const text =
+        language === "en"
+          ? data.messageEn || data.message || `Test message sent to ${trimmed}!`
+          : data.message || `Pesan uji WA terkirim ke ${trimmed}!`;
+
+      setFeedback({
+        tone: data.mode === "fonnte" ? "success" : "info",
+        text,
+      });
+    } catch {
+      setFeedback({
+        tone: "error",
+        text: tr(
+          language,
+          "Koneksi terputus saat menghubungi server WhatsApp.",
+          "Network error while contacting the WhatsApp server."
+        ),
+      });
+    } finally {
+      setSendingTest(false);
+    }
   };
 
   return (
@@ -153,7 +234,10 @@ export function WhatsAppReminderModal({
           <input
             type="tel"
             value={waNumber}
-            onChange={(e) => setWaNumber(e.target.value)}
+            onChange={(e) => {
+              setWaNumber(e.target.value);
+              setFeedback(null);
+            }}
             placeholder="0812xxxxxxxx"
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
           />
@@ -178,7 +262,7 @@ export function WhatsAppReminderModal({
                   type="button"
                   onClick={() => {
                     setLeadTime(opt.id);
-                    setSimToast(null);
+                    setFeedback(null);
                   }}
                   className={`py-2.5 px-2 rounded-xl border text-center transition-all cursor-pointer ${
                     active
@@ -225,10 +309,22 @@ export function WhatsAppReminderModal({
           />
         </label>
 
-        {simToast && (
-          <div className="rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 p-3 text-xs font-bold text-[#0F766E] dark:text-[#14B8A6] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{simToast}</span>
+        {feedback && (
+          <div
+            className={`rounded-xl p-3 text-xs font-bold flex items-start gap-2 ${
+              feedback.tone === "error"
+                ? "bg-red-500/10 text-red-600 dark:text-red-400"
+                : feedback.tone === "info"
+                ? "bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                : "bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 text-[#0F766E] dark:text-[#14B8A6]"
+            }`}
+          >
+            {feedback.tone === "error" ? (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span className="leading-relaxed">{feedback.text}</span>
           </div>
         )}
 
@@ -243,11 +339,18 @@ export function WhatsAppReminderModal({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={handleSimulateTest}
-              className="py-2.5 px-3 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              disabled={sendingTest}
+              onClick={handleSendTest}
+              className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/20 disabled:opacity-60 text-amber-700 dark:text-amber-400 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5" />{" "}
-              {tr(language, "Uji Simulasi", "Test Simulation")}
+              {sendingTest ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              {sendingTest
+                ? tr(language, "Mengirim...", "Sending...")
+                : tr(language, "Kirim Uji WA", "Send Test WA")}
             </button>
 
             <a
@@ -267,6 +370,14 @@ export function WhatsAppReminderModal({
             </a>
           </div>
         </div>
+
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400 text-center">
+          {tr(
+            language,
+            "Tips: Chat dengan awalan \"alin ...\" ke nomor bot WA untuk tanya tugas atau jadwal langsung dari WhatsApp.",
+            "Tip: Start a WhatsApp message with \"alin ...\" to ask about your tasks or schedule directly from WhatsApp."
+          )}
+        </p>
       </form>
     </BottomSheet>
   );
