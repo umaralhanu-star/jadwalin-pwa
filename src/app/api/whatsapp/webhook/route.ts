@@ -44,9 +44,19 @@ const APP_URL =
  */
 const TRIGGER_REGEX = /^\/?alin(?:\s+([\s\S]*)|$)/i;
 
-// Per-sender sliding-window rate limiter (max 15 messages / 10 min per phone number)
+// Per-sender sliding-window rate limiter (max 15 messages / 10 min per registered phone number)
 const webhookRateBucket = new Map<string, number[]>();
+// Strict cooldown for unregistered phone numbers (max 1 static reply / hour, zero Gemini calls)
+const unregisteredReplyBucket = new Map<string, number>();
 const WEBHOOK_NO_STORE = { "Cache-Control": "private, no-store" };
+
+function checkUnregisteredCooldown(sender: string): boolean {
+  const now = Date.now();
+  const lastSent = unregisteredReplyBucket.get(sender) || 0;
+  if (now - lastSent < 60 * 60 * 1000) return false;
+  unregisteredReplyBucket.set(sender, now);
+  return true;
+}
 
 function checkWebhookRateLimit(sender: string): boolean {
   const now = Date.now();
@@ -203,11 +213,36 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const language: Language = matchedProfile?.language === "en" ? "en" : "id";
+  // 3b. Block unregistered phone numbers BEFORE calling Gemini API (protects Gemini & Fonnte quotas)
+  if (!matchedProfile) {
+    const canSendNotice = checkUnregisteredCooldown(normalizedSender);
+    if (canSendNotice && isFonnteConfigured()) {
+      const registerReply = [
+        `*Alin · Jadwalin*`,
+        "",
+        `Nomor WhatsApp ini belum terhubung ke akun Jadwalin.`,
+        `Masuk ke ${APP_URL} lalu simpan nomor WhatsApp-mu di menu *Pengingat WhatsApp* agar bisa chat langsung dengan Alin.`,
+      ].join("\n");
+      await sendFonnteMessage({
+        target: normalizedSender,
+        message: registerReply,
+      });
+    }
+    return NextResponse.json(
+      {
+        ok: true,
+        ignored: "unregistered_number",
+        notified: canSendNotice,
+      },
+      { status: 200, headers: WEBHOOK_NO_STORE }
+    );
+  }
+
+  const language: Language = matchedProfile.language === "en" ? "en" : "id";
   const timeFormat: TimeFormat =
-    matchedProfile?.time_format === "12h" ? "12h" : "24h";
+    matchedProfile.time_format === "12h" ? "12h" : "24h";
   const userName =
-    matchedProfile?.full_name?.trim() ||
+    matchedProfile.full_name?.trim() ||
     payload.name?.trim() ||
     (language === "en" ? "Student" : "Mahasiswa");
 
@@ -474,13 +509,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const unlinkedNote = !matchedProfile
-    ? language === "en"
-      ? `\n\n_Tip: Save your WhatsApp number in Jadwalin (${APP_URL}) so I can read your tasks and class schedule._`
-      : `\n\n_Tips: Simpan nomor WA ini di menu Pengingat WhatsApp pada Jadwalin (${APP_URL}) supaya Alin bisa mengecek tugas & jadwalmu otomatis._`
-    : "";
-
-  const finalReply = `*Alin · Jadwalin*\n\n${alinResult.reply}${savedTaskNote}${unlinkedNote}`;
+  const finalReply = `*Alin · Jadwalin*\n\n${alinResult.reply}${savedTaskNote}`;
 
   // 8. Persist conversation turn to alin_messages (shared continuous thread per user)
   if (admin && matchedProfile) {
