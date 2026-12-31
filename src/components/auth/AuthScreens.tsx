@@ -757,7 +757,7 @@ function BottomSheetModal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="overflow-y-auto no-scrollbar">{children}</div>
+        <div className="overflow-y-auto no-scrollbar -mx-2 px-2 py-1">{children}</div>
       </motion.div>
     </motion.div>
   );
