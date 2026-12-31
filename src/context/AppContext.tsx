@@ -23,6 +23,7 @@ import type {
   FeedbackCategory,
   FeedbackEntry,
   Language,
+  MemberProfile,
   ScheduleItem,
   SnowMode,
   StudyGroup,
@@ -57,13 +58,17 @@ import {
   deleteCloudSchedule,
   deleteCloudTask,
   deleteOrLeaveCloudStudyGroup,
+  fetchCloudClassMembers,
   fetchCloudSnapshot,
+  fetchCloudStudyGroupMembers,
   insertCloudAnnouncement,
   insertCloudFeedback,
   insertCloudTask,
   joinCloudClassByCode,
   joinCloudStudyGroupByCode,
   leaveCloudClassRoom,
+  removeCloudClassMember,
+  removeCloudStudyGroupMember,
   renameCloudClassRoom,
   resetCloudAccountData,
   syncSchedulesAndEventsDiff,
@@ -71,8 +76,10 @@ import {
   toScheduleInsertPayload,
   TypedSupabaseClient,
   updateCloudAnnouncement,
+  updateCloudClassMemberRole,
   updateCloudClassSchedule,
   updateCloudStudyGroup,
+  updateCloudStudyGroupMemberRole,
   updateCloudTask,
   updateCloudUserPrefs,
   updateCloudUserProfile,
@@ -276,6 +283,26 @@ interface AppContextValue {
   deleteStudyGroupSubtask: (groupId: string, subtaskId: string) => void;
   updateStudyGroupProgress: (groupId: string, progress: number) => void;
   deleteStudyGroup: (groupId: string) => void;
+  getClassMembers: (classCode: string) => Promise<MemberProfile[]>;
+  setClassMemberRoleAsAdmin: (
+    classCode: string,
+    targetUserId: string,
+    role: "admin" | "member"
+  ) => Promise<{ ok: boolean; error?: string }>;
+  removeClassMemberAsAdmin: (
+    classCode: string,
+    targetUserId: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  getStudyGroupMembers: (groupId: string) => Promise<MemberProfile[]>;
+  setStudyGroupMemberRoleAsLeader: (
+    groupId: string,
+    targetUserId: string,
+    role: "leader" | "member"
+  ) => Promise<{ ok: boolean; error?: string }>;
+  removeStudyGroupMemberAsLeader: (
+    groupId: string,
+    targetUserId: string
+  ) => Promise<{ ok: boolean; error?: string }>;
 
   introSeen: boolean;
   markIntroSeen: () => void;
@@ -2409,6 +2436,199 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [supabase, currentUser, refreshCloudData]
   );
 
+  /* ---------- Class & Study Group Member Management ---------- */
+
+  const getClassMembers = useCallback(
+    async (classCode: string): Promise<MemberProfile[]> => {
+      if (!supabase) return [];
+      const classId = classCodeToIdRef.current[classCode];
+      if (!classId) return [];
+      return fetchCloudClassMembers(supabase, classId);
+    },
+    [supabase]
+  );
+
+  const setClassMemberRoleAsAdmin = useCallback(
+    async (
+      classCode: string,
+      targetUserId: string,
+      role: "admin" | "member"
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase || !currentUser) {
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
+      }
+      if (targetUserId === currentUser.id) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Tidak dapat mengubah peran akunmu sendiri di sini.",
+            "You cannot change your own role here."
+          ),
+        };
+      }
+      const classId = classCodeToIdRef.current[classCode];
+      if (!classId) {
+        return {
+          ok: false,
+          error: tr(language, "Kelas tidak ditemukan.", "Class not found."),
+        };
+      }
+      try {
+        await updateCloudClassMemberRole(supabase, classId, targetUserId, role);
+        await refreshCloudData();
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : tr(language, "Gagal mengubah peran anggota.", "Failed to update member role."),
+        };
+      }
+    },
+    [supabase, currentUser, language, refreshCloudData]
+  );
+
+  const removeClassMemberAsAdmin = useCallback(
+    async (
+      classCode: string,
+      targetUserId: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase || !currentUser) {
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
+      }
+      if (targetUserId === currentUser.id) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Gunakan tombol Keluar dari Kelas untuk keluar sendiri.",
+            "Use Leave Class to leave on your own."
+          ),
+        };
+      }
+      const classId = classCodeToIdRef.current[classCode];
+      if (!classId) {
+        return {
+          ok: false,
+          error: tr(language, "Kelas tidak ditemukan.", "Class not found."),
+        };
+      }
+      try {
+        await removeCloudClassMember(supabase, classId, targetUserId);
+        await refreshCloudData();
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : tr(language, "Gagal mengeluarkan anggota.", "Failed to remove member."),
+        };
+      }
+    },
+    [supabase, currentUser, language, refreshCloudData]
+  );
+
+  const getStudyGroupMembers = useCallback(
+    async (groupId: string): Promise<MemberProfile[]> => {
+      if (!supabase || !isUuid(groupId)) return [];
+      return fetchCloudStudyGroupMembers(supabase, groupId);
+    },
+    [supabase]
+  );
+
+  const setStudyGroupMemberRoleAsLeader = useCallback(
+    async (
+      groupId: string,
+      targetUserId: string,
+      role: "leader" | "member"
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase || !currentUser) {
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
+      }
+      if (targetUserId === currentUser.id) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Tidak dapat mengubah peran akunmu sendiri di sini.",
+            "You cannot change your own role here."
+          ),
+        };
+      }
+      try {
+        await updateCloudStudyGroupMemberRole(
+          supabase,
+          groupId,
+          targetUserId,
+          role
+        );
+        await refreshCloudData();
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : tr(language, "Gagal mengubah peran anggota.", "Failed to update member role."),
+        };
+      }
+    },
+    [supabase, currentUser, language, refreshCloudData]
+  );
+
+  const removeStudyGroupMemberAsLeader = useCallback(
+    async (
+      groupId: string,
+      targetUserId: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase || !currentUser) {
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
+      }
+      if (targetUserId === currentUser.id) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Gunakan tombol Keluar / Hapus Kelompok untuk keluar sendiri.",
+            "Use Leave / Delete Group to leave on your own."
+          ),
+        };
+      }
+      try {
+        await removeCloudStudyGroupMember(supabase, groupId, targetUserId);
+        await refreshCloudData();
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : tr(language, "Gagal mengeluarkan anggota.", "Failed to remove member."),
+        };
+      }
+    },
+    [supabase, currentUser, language, refreshCloudData]
+  );
+
   /* ---------- Authentication (Supabase Cloud) ---------- */
 
   const loginWithEmail = useCallback(
@@ -2820,6 +3040,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteStudyGroupSubtask,
         updateStudyGroupProgress,
         deleteStudyGroup,
+        getClassMembers,
+        setClassMemberRoleAsAdmin,
+        removeClassMemberAsAdmin,
+        getStudyGroupMembers,
+        setStudyGroupMemberRoleAsLeader,
+        removeStudyGroupMemberAsLeader,
         introSeen,
         markIntroSeen,
         completeSplash,

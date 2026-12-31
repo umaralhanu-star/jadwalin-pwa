@@ -34,7 +34,8 @@ import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
 import { SPRING_SNAPPY } from "@/lib/motion";
 import { localDate, nextDate, type ScheduleView } from "@/lib/schedule";
 import { playSound } from "@/lib/sound";
-import { DayName, ScheduleItem } from "@/types/jadwalin";
+import { DayName, MemberProfile, ScheduleItem } from "@/types/jadwalin";
+import { MembersSection } from "./MembersSection";
 
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
@@ -86,6 +87,12 @@ export function KelasTab({
     deleteStudyGroupSubtask,
     updateStudyGroupProgress,
     deleteStudyGroup,
+    getClassMembers,
+    setClassMemberRoleAsAdmin,
+    removeClassMemberAsAdmin,
+    getStudyGroupMembers,
+    setStudyGroupMemberRoleAsLeader,
+    removeStudyGroupMemberAsLeader,
   } = useApp();
 
   const t = (id: string, en: string) => tr(language, id, en);
@@ -104,6 +111,12 @@ export function KelasTab({
   const [confirmLeaveClass, setConfirmLeaveClass] = useState(false);
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
 
+  // Live member lists for active Class Detail & Study Group Detail modals
+  const [classMembers, setClassMembers] = useState<MemberProfile[]>([]);
+  const [loadingClassMembers, setLoadingClassMembers] = useState(false);
+  const [groupMembers, setGroupMembers] = useState<MemberProfile[]>([]);
+  const [loadingGroupMembers, setLoadingGroupMembers] = useState(false);
+
   const selectedClass = useMemo(
     () =>
       selectedClassCode
@@ -118,6 +131,72 @@ export function KelasTab({
         ? academicData.groups.find((g) => g.id === selectedGroupId) || null
         : null,
     [academicData.groups, selectedGroupId]
+  );
+
+  const selectedClassMemberCount = selectedClass
+    ? classRegistry[selectedClass.code]?.memberCount ?? selectedClass.memberCount
+    : 0;
+
+  useEffect(() => {
+    if (!selectedClass) {
+      setClassMembers([]);
+      setLoadingClassMembers(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingClassMembers(true);
+    void getClassMembers(selectedClass.code)
+      .then((list) => {
+        if (!cancelled) setClassMembers(list);
+      })
+      .catch(() => {
+        if (!cancelled) setClassMembers([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingClassMembers(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedClass?.code, selectedClassMemberCount, getClassMembers]);
+
+  const selectedGroupMemberCount = selectedGroup
+    ? (selectedGroup.code && groupRegistry[selectedGroup.code]?.memberCount) ||
+      selectedGroup.memberCount
+    : 0;
+
+  useEffect(() => {
+    if (!selectedGroup) {
+      setGroupMembers([]);
+      setLoadingGroupMembers(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingGroupMembers(true);
+    void getStudyGroupMembers(selectedGroup.id)
+      .then((list) => {
+        if (!cancelled) setGroupMembers(list);
+      })
+      .catch(() => {
+        if (!cancelled) setGroupMembers([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingGroupMembers(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedGroup?.id, selectedGroupMemberCount, getStudyGroupMembers]);
+
+  const isSelectedGroupLeader = useMemo(
+    () =>
+      Boolean(
+        currentUser &&
+          groupMembers.some(
+            (m) => m.userId === currentUser.id && m.role === "leader"
+          )
+      ),
+    [currentUser, groupMembers]
   );
 
   // Create class form
@@ -1688,6 +1767,45 @@ export function KelasTab({
               </div>
             </div>
 
+            {/* Class Members List & Admin Management */}
+            <MembersSection
+              variant="class"
+              members={classMembers}
+              loading={loadingClassMembers}
+              totalCount={selectedClassMemberCount}
+              currentUserId={currentUser?.id}
+              canManage={selectedClass.role === "admin"}
+              language={language}
+              onToggleRole={async (member) => {
+                const nextRole = member.role === "admin" ? "member" : "admin";
+                const res = await setClassMemberRoleAsAdmin(
+                  selectedClass.code,
+                  member.userId,
+                  nextRole
+                );
+                if (res.ok) {
+                  setClassMembers((prev) =>
+                    prev.map((m) =>
+                      m.userId === member.userId ? { ...m, role: nextRole } : m
+                    )
+                  );
+                }
+                return res;
+              }}
+              onRemoveMember={async (member) => {
+                const res = await removeClassMemberAsAdmin(
+                  selectedClass.code,
+                  member.userId
+                );
+                if (res.ok) {
+                  setClassMembers((prev) =>
+                    prev.filter((m) => m.userId !== member.userId)
+                  );
+                }
+                return res;
+              }}
+            />
+
             <p className={`text-xs leading-relaxed ${muted}`}>
               {t(
                 "Status pengerjaan tugas tetap personal di akun masing-masing anggota.",
@@ -2315,12 +2433,81 @@ export function KelasTab({
                 <button
                   type="submit"
                   aria-label={t("Tambah sub-tugas", "Add subtask")}
-                  className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-brand text-white cursor-pointer"
+                  className="press-icon grid size-10 shrink-0 place-items-center rounded-xl bg-teal-brand text-white cursor-pointer"
                 >
                   <Plus size={16} />
                 </button>
               </form>
+
+              {/* Quick PIC chips from real joined group members */}
+              {groupMembers.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                  <span className={`shrink-0 text-[10px] font-semibold ${muted}`}>
+                    {t("Pilih PIC:", "Pick PIC:")}
+                  </span>
+                  {groupMembers.map((m) => {
+                    const firstName = m.fullName.split(" ")[0] || m.fullName;
+                    const active = subAssigneeInput.trim() === firstName;
+                    return (
+                      <button
+                        key={m.userId}
+                        type="button"
+                        onClick={() => {
+                          playSound("tap");
+                          setSubAssigneeInput(active ? "" : firstName);
+                        }}
+                        className={`press-btn shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? "bg-teal-brand text-white"
+                            : "bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300"
+                        }`}
+                      >
+                        {firstName}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
+
+            {/* Study Group Members List & Leader Management */}
+            <MembersSection
+              variant="group"
+              members={groupMembers}
+              loading={loadingGroupMembers}
+              totalCount={selectedGroupMemberCount}
+              currentUserId={currentUser?.id}
+              canManage={isSelectedGroupLeader}
+              language={language}
+              onToggleRole={async (member) => {
+                const nextRole = member.role === "leader" ? "member" : "leader";
+                const res = await setStudyGroupMemberRoleAsLeader(
+                  selectedGroup.id,
+                  member.userId,
+                  nextRole
+                );
+                if (res.ok) {
+                  setGroupMembers((prev) =>
+                    prev.map((m) =>
+                      m.userId === member.userId ? { ...m, role: nextRole } : m
+                    )
+                  );
+                }
+                return res;
+              }}
+              onRemoveMember={async (member) => {
+                const res = await removeStudyGroupMemberAsLeader(
+                  selectedGroup.id,
+                  member.userId
+                );
+                if (res.ok) {
+                  setGroupMembers((prev) =>
+                    prev.filter((m) => m.userId !== member.userId)
+                  );
+                }
+                return res;
+              }}
+            />
 
             {/* Progress Bar / Manual Slider */}
             <div>

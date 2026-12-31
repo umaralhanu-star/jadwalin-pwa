@@ -5,6 +5,7 @@ import type {
   DayName,
   FeedbackCategory,
   Language,
+  MemberProfile,
   ScheduleItem,
   SnowMode,
   StudyGroup,
@@ -1001,4 +1002,112 @@ export async function resetCloudAccountData(
       .update({ notifs_last_read_at: null })
       .eq("id", userId),
   ]);
+}
+
+/* ---------- Class & Study Group Member Management ---------- */
+
+export async function fetchCloudClassMembers(
+  supabase: TypedSupabaseClient,
+  classId: string
+): Promise<MemberProfile[]> {
+  if (!isUuid(classId)) return [];
+  const { data, error } = await supabase.rpc("get_class_members", {
+    p_class_id: classId,
+  });
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to load class members");
+  }
+  return data.map((row) => ({
+    userId: row.user_id,
+    fullName: row.full_name?.trim() || "Mahasiswa",
+    avatarUrl: row.avatar_url || undefined,
+    role: row.role === "admin" ? "admin" : "member",
+    joinedAt: row.joined_at,
+  }));
+}
+
+export async function updateCloudClassMemberRole(
+  supabase: TypedSupabaseClient,
+  classId: string,
+  targetUserId: string,
+  role: "admin" | "member"
+): Promise<void> {
+  if (!isUuid(classId) || !isUuid(targetUserId)) {
+    throw new Error("Invalid member identifier");
+  }
+  const { error } = await supabase
+    .from("class_members")
+    .update({ role })
+    .eq("class_id", classId)
+    .eq("user_id", targetUserId);
+  if (error) throw new Error(error.message);
+}
+
+export async function removeCloudClassMember(
+  supabase: TypedSupabaseClient,
+  classId: string,
+  targetUserId: string
+): Promise<void> {
+  if (!isUuid(classId) || !isUuid(targetUserId)) {
+    throw new Error("Invalid member identifier");
+  }
+  const { error } = await supabase
+    .from("class_members")
+    .delete()
+    .eq("class_id", classId)
+    .eq("user_id", targetUserId);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchCloudStudyGroupMembers(
+  supabase: TypedSupabaseClient,
+  groupId: string
+): Promise<MemberProfile[]> {
+  if (!isUuid(groupId)) return [];
+  const { data, error } = await supabase.rpc("get_study_group_members", {
+    p_group_id: groupId,
+  });
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to load study group members");
+  }
+  return data.map((row) => ({
+    userId: row.user_id,
+    fullName: row.full_name?.trim() || "Mahasiswa",
+    avatarUrl: row.avatar_url || undefined,
+    role: row.role === "leader" ? "leader" : "member",
+    joinedAt: row.joined_at,
+  }));
+}
+
+export async function updateCloudStudyGroupMemberRole(
+  supabase: TypedSupabaseClient,
+  groupId: string,
+  targetUserId: string,
+  role: "leader" | "member"
+): Promise<void> {
+  if (!isUuid(groupId) || !isUuid(targetUserId)) {
+    throw new Error("Invalid member identifier");
+  }
+  const { error } = await supabase
+    .from("study_group_members")
+    .update({ role })
+    .eq("group_id", groupId)
+    .eq("user_id", targetUserId);
+  if (error) throw new Error(error.message);
+}
+
+export async function removeCloudStudyGroupMember(
+  supabase: TypedSupabaseClient,
+  groupId: string,
+  targetUserId: string
+): Promise<void> {
+  if (!isUuid(groupId) || !isUuid(targetUserId)) {
+    throw new Error("Invalid member identifier");
+  }
+  const { error } = await supabase
+    .from("study_group_members")
+    .delete()
+    .eq("group_id", groupId)
+    .eq("user_id", targetUserId);
+  if (error) throw new Error(error.message);
 }

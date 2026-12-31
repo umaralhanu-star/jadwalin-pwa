@@ -105,6 +105,14 @@ export interface ClassRoom {
   createdAt: string;
 }
 
+export interface MemberProfile {
+  userId: string;
+  fullName: string;
+  avatarUrl?: string;
+  role: "admin" | "leader" | "member";
+  joinedAt: string;
+}
+
 export interface ClassAnnouncement {
   id: string;
   classCode: string;
