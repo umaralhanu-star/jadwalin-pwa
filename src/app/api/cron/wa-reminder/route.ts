@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { runWhatsAppReminderJob } from "@/lib/whatsapp/scheduler";
+import { runWebPushReminderJob } from "@/lib/push/scheduler";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -48,11 +49,25 @@ async function handleCron(req: NextRequest) {
   const dryRunParam = req.nextUrl.searchParams.get("dryRun");
   const dryRun = dryRunParam === "1" || dryRunParam === "true";
 
-  const summary = await runWhatsAppReminderJob({ dryRun });
-  return NextResponse.json(summary, {
-    status: summary.ok ? 200 : 500,
-    headers: { "Cache-Control": "private, no-store" },
-  });
+  const [whatsapp, webPush] = await Promise.all([
+    runWhatsAppReminderJob({ dryRun }),
+    runWebPushReminderJob({ dryRun }),
+  ]);
+
+  const ok = whatsapp.ok && webPush.ok;
+  return NextResponse.json(
+    {
+      ok,
+      dryRun,
+      whatsapp,
+      webPush,
+      ranAt: whatsapp.ranAt,
+    },
+    {
+      status: ok ? 200 : 500,
+      headers: { "Cache-Control": "private, no-store" },
+    }
+  );
 }
 
 export async function GET(req: NextRequest) {

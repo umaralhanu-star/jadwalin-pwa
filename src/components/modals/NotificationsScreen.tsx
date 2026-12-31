@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, Calendar, CheckCheck, ChevronLeft, Clock, Megaphone } from "lucide-react";
+import { Bell, BellRing, Calendar, CheckCheck, ChevronLeft, Clock, Loader2, Megaphone } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
 import {
@@ -21,6 +21,11 @@ import {
   shift,
 } from "@/lib/schedule";
 import { tr } from "@/lib/i18n";
+import {
+  getDevicePushState,
+  subscribeDevicePush,
+  type PushSupportState,
+} from "@/lib/push/client";
 import {
   EASE_OUT,
   SPRING_SNAPPY,
@@ -84,7 +89,44 @@ export function NotificationsScreen({
   } = useApp();
 
   const [filter, setFilter] = useState<NotifCategory>("all");
+  const [pushState, setPushState] = useState<PushSupportState>("unsupported");
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
   const todayName = localDate();
+
+  useEffect(() => {
+    if (!open) return;
+    setPushFeedback(null);
+    void getDevicePushState().then(setPushState);
+  }, [open]);
+
+  const handleEnablePushFromFeed = async () => {
+    if (pushLoading) return;
+    playSound("tap");
+    setPushLoading(true);
+    setPushFeedback(null);
+    try {
+      const res = await subscribeDevicePush();
+      setPushState(res.state);
+      if (res.ok) {
+        playSound("check");
+        setPushFeedback(
+          tr(
+            language,
+            "Notifikasi HP aktif! Pengumuman kelas & deadline akan muncul di layar HP-mu.",
+            "Mobile push enabled! Class updates & deadlines will appear on your phone."
+          )
+        );
+      } else {
+        playSound("soft");
+        setPushFeedback(
+          (language === "en" ? res.errorEn || res.error : res.error) || null
+        );
+      }
+    } finally {
+      setPushLoading(false);
+    }
+  };
 
   const items = useMemo<NotifItem[]>(() => {
     const list: NotifItem[] = [];
@@ -265,6 +307,50 @@ export function NotificationsScreen({
 
           {/* Notification Feed */}
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-2.5 pb-safe">
+            {/* 1-Click Mobile Push Activation Card (only shown if not yet subscribed) */}
+            {(pushState === "prompt" || pushState === "ios_install_required") && (
+              <div className="rounded-2xl bg-[#E6F7F4]/90 dark:bg-[#143536]/75 border border-[#0F766E]/20 dark:border-[#14B8A6]/25 p-3.5 flex items-center gap-3">
+                <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0F766E] text-white">
+                  <BellRing className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-slate-900 dark:text-zinc-50">
+                    {tr(language, "Aktifkan Notifikasi HP", "Enable Mobile Push")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-zinc-300">
+                    {pushState === "ios_install_required"
+                      ? tr(
+                          language,
+                          "Di iPhone, pasang ke Layar Utama (Add to Home Screen) dulu.",
+                          "On iPhone, add Jadwalin to your Home Screen first."
+                        )
+                      : tr(
+                          language,
+                          "Muncul langsung di bar HP untuk deadline & pengumuman kelas.",
+                          "Appear right on your phone for deadlines & class updates."
+                        )}
+                  </p>
+                </div>
+                {pushState === "prompt" && (
+                  <button
+                    type="button"
+                    disabled={pushLoading}
+                    onClick={() => void handleEnablePushFromFeed()}
+                    className="press-btn shrink-0 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:opacity-60 px-3 py-2 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {pushLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {tr(language, "Aktifkan", "Enable")}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {pushFeedback && (
+              <div className="rounded-xl bg-[#0F766E]/10 dark:bg-[#14B8A6]/15 px-3.5 py-2.5 text-xs font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+                {pushFeedback}
+              </div>
+            )}
+
             {filtered.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center px-6">
                 <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-400 dark:text-zinc-500 mb-3">

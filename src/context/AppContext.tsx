@@ -1717,11 +1717,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         created,
         classId,
         "class"
-      ).catch(() => {
-        void refreshCloudData();
-      });
+      )
+        .then(() => {
+          void fetch("/api/push/class-notify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              classId,
+              className: classRegistry[classCode]?.name,
+              kind: "task",
+              title: created.title,
+              message: created.course,
+            }),
+          }).catch(() => {});
+        })
+        .catch(() => {
+          void refreshCloudData();
+        });
     },
-    [supabase, currentUser, refreshCloudData]
+    [supabase, currentUser, refreshCloudData, classRegistry]
   );
 
   const updateClassTaskAsAdmin = useCallback(
@@ -1895,9 +1909,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             message: newAnn.message,
             priority: newAnn.priority,
           }
-        ).catch(() => {
-          void refreshCloudData();
-        });
+        )
+          .then(() => {
+            void fetch("/api/push/class-notify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                classId,
+                className: record.name,
+                kind: "announcement",
+                title: newAnn.title,
+                message: newAnn.message,
+              }),
+            }).catch(() => {});
+          })
+          .catch(() => {
+            void refreshCloudData();
+          });
       }
     },
     [classRegistry, currentUser, supabase, refreshCloudData]

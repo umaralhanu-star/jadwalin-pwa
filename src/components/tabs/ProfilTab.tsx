@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
+  BellRing,
   Camera,
   Check,
   CheckCircle2,
@@ -16,14 +17,17 @@ import {
   HelpCircle,
   Info,
   KeyRound,
+  Loader2,
   LogOut,
   Mail,
   MessageSquare,
   Moon,
   Pencil,
   RotateCcw,
+  Send,
   Settings,
   Shield,
+  Smartphone,
   Snowflake,
   Sun,
   Trash2,
@@ -38,6 +42,13 @@ import { useBackHandler } from "@/lib/backNavigation";
 import { daily, localDate } from "@/lib/schedule";
 import { downloadIcsFile } from "@/lib/icsParser";
 import { getWaLeadTimeShort, tr } from "@/lib/i18n";
+import {
+  getDevicePushState,
+  sendTestDevicePush,
+  subscribeDevicePush,
+  unsubscribeDevicePush,
+  type PushSupportState,
+} from "@/lib/push/client";
 import { playSound } from "@/lib/sound";
 import { Language } from "@/types/jadwalin";
 import {
@@ -137,6 +148,95 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [icsExportNotice, setIcsExportNotice] = useState<string | null>(null);
   const [deleteAccErr, setDeleteAccErr] = useState<string | null>(null);
   const [deletingAcc, setDeletingAcc] = useState(false);
+
+  // Mobile Web Push state
+  const [pushState, setPushState] = useState<PushSupportState>("prompt");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTesting, setPushTesting] = useState(false);
+  const [pushNotice, setPushNotice] = useState<{
+    tone: "ok" | "err";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (subView === "settings") {
+      setPushNotice(null);
+      void getDevicePushState().then(setPushState);
+    }
+  }, [subView]);
+
+  const handleTogglePush = async (wantEnable: boolean) => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      if (wantEnable) {
+        const res = await subscribeDevicePush();
+        setPushState(res.state);
+        if (res.ok) {
+          playSound("check");
+          setPushNotice({
+            tone: "ok",
+            text: t(
+              "Notifikasi HP berhasil diaktifkan di perangkat ini!",
+              "Mobile push notifications enabled on this device!"
+            ),
+          });
+        } else {
+          playSound("soft");
+          setPushNotice({
+            tone: "err",
+            text:
+              (language === "en" ? res.errorEn || res.error : res.error) ||
+              t("Gagal mengaktifkan notifikasi HP.", "Failed to enable push notifications."),
+          });
+        }
+      } else {
+        await unsubscribeDevicePush();
+        playSound("soft");
+        const next = await getDevicePushState();
+        setPushState(next);
+        setPushNotice({
+          tone: "ok",
+          text: t(
+            "Notifikasi HP dinonaktifkan untuk perangkat ini.",
+            "Mobile push notifications disabled on this device."
+          ),
+        });
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    if (pushTesting) return;
+    playSound("tap");
+    setPushTesting(true);
+    setPushNotice(null);
+    try {
+      const res = await sendTestDevicePush(language);
+      if (res.ok) {
+        playSound("check");
+        setPushNotice({
+          tone: "ok",
+          text:
+            res.message ||
+            t("Notifikasi uji terkirim ke HP-mu!", "Test notification sent!"),
+        });
+      } else {
+        playSound("soft");
+        setPushNotice({
+          tone: "err",
+          text:
+            res.error ||
+            t("Gagal mengirim uji notifikasi.", "Failed to send test notification."),
+        });
+      }
+    } finally {
+      setPushTesting(false);
+    }
+  };
 
   // Edit profile state
   const [editName, setEditName] = useState(currentUser?.name || "");
@@ -851,6 +951,120 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                   {t("Nonaktif", "Off")}
                 </button>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 1.5: Notifikasi HP (Web Push) */}
+        <section>
+          <h2 className="text-[13px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1">
+            {t("Notifikasi HP", "Mobile Push")}
+          </h2>
+          <div className="divide-y divide-slate-200 dark:divide-zinc-800">
+            <div className="py-3 space-y-2.5">
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                    {pushState === "subscribed" ? (
+                      <BellRing size={18} className={accent} />
+                    ) : (
+                      <Smartphone size={18} className={accent} />
+                    )}
+                    {t("Notifikasi HP (Push)", "Push Notifications")}
+                  </span>
+                  <p className={`mt-0.5 pl-[30px] text-xs ${muted}`}>
+                    {pushState === "subscribed"
+                      ? t(
+                          "Aktif · Muncul di layar HP untuk deadline & pengumuman kelas",
+                          "Active · Appears on your phone for deadlines & class updates"
+                        )
+                      : pushState === "ios_install_required"
+                      ? t(
+                          "Di iPhone, tekan Bagikan → Tambah ke Layar Utama dulu",
+                          "On iPhone, tap Share → Add to Home Screen first"
+                        )
+                      : pushState === "denied"
+                      ? t(
+                          "Izin diblokir di browser. Aktifkan di Pengaturan Situs.",
+                          "Permission blocked in browser. Enable it in Site Settings."
+                        )
+                      : pushState === "unsupported"
+                      ? t(
+                          "Browser ini belum mendukung Web Push.",
+                          "This browser does not support Web Push."
+                        )
+                      : t(
+                          "Muncul di bar notifikasi HP walau aplikasi ditutup",
+                          "Appears in your phone notification bar even when closed"
+                        )}
+                  </p>
+                </div>
+
+                {pushState !== "unsupported" && (
+                  <div className="flex shrink-0 items-center rounded-xl bg-slate-100 p-1 dark:bg-zinc-900">
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={() => void handleTogglePush(true)}
+                      className={`press-btn min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-1 ${
+                        pushState === "subscribed"
+                          ? "bg-teal-brand text-white"
+                          : "text-slate-600 dark:text-zinc-300"
+                      }`}
+                    >
+                      {pushBusy && pushState !== "subscribed" && (
+                        <Loader2 size={12} className="animate-spin" />
+                      )}
+                      {t("Aktif", "On")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={() => void handleTogglePush(false)}
+                      className={`press-btn min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                        pushState !== "subscribed"
+                          ? "bg-teal-brand text-white"
+                          : "text-slate-600 dark:text-zinc-300"
+                      }`}
+                    >
+                      {t("Nonaktif", "Off")}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {pushState === "subscribed" && (
+                <div className="pl-[30px]">
+                  <button
+                    type="button"
+                    disabled={pushTesting}
+                    onClick={() => void handleSendTestPush()}
+                    className="press-btn inline-flex items-center gap-1.5 rounded-xl bg-teal-50 dark:bg-teal-400/10 px-3.5 py-2 text-xs font-bold text-teal-brand dark:text-teal-400 hover:bg-teal-100 dark:hover:bg-teal-400/20 disabled:opacity-60 cursor-pointer"
+                  >
+                    {pushTesting ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Send size={13} />
+                    )}
+                    {pushTesting
+                      ? t("Mengirim uji notifikasi...", "Sending test...")
+                      : t("Kirim Uji Notifikasi HP", "Send Test Push Notification")}
+                  </button>
+                </div>
+              )}
+
+              {pushNotice && (
+                <p
+                  role="status"
+                  className={`pl-[30px] text-xs font-semibold ${
+                    pushNotice.tone === "err"
+                      ? "text-red-600 dark:text-red-400"
+                      : accent
+                  }`}
+                >
+                  {pushNotice.text}
+                </p>
+              )}
             </div>
           </div>
         </section>
