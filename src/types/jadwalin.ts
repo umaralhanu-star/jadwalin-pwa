@@ -23,7 +23,7 @@ export interface UserAccount {
   major: string;
   semester: number;
   passwordHash: string;
-  authProvider: "email" | "google" | "google_sim" | "whatsapp_sim";
+  authProvider: "email" | "google";
   avatarUrl?: string;
   waNumber?: string;
   waReminderEnabled: boolean;

@@ -159,7 +159,7 @@ export function WhatsAppReminderModal({
 
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
-        mode?: "fonnte" | "simulation" | "demo_simulation";
+        mode?: "fonnte" | "simulation";
         message?: string;
         messageEn?: string;
         error?: string;

@@ -13,7 +13,6 @@ import {
   KeyRound,
   Loader2,
   MessageSquare,
-  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -64,9 +63,7 @@ export function LoginScreen() {
     completePasswordRecovery,
     loginWithEmail,
     requestPasswordReset,
-    loginWithDemoAccount,
     loginWithGoogleOAuth,
-    loginWithWhatsAppSim,
   } = useApp();
 
   const [email, setEmail] = useState(prefilledEmail);
@@ -78,9 +75,7 @@ export function LoginScreen() {
     null
   );
 
-  const [activeModal, setActiveModal] = useState<null | "whatsapp" | "forgot">(
-    null
-  );
+  const [activeModal, setActiveModal] = useState<null | "forgot">(null);
 
   useEffect(() => {
     if (prefilledEmail) setEmail(prefilledEmail);
@@ -288,54 +283,15 @@ export function LoginScreen() {
             <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
           </div>
 
-          {/* Google OAuth + WhatsApp Quick Preview */}
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              disabled={googleLoading}
-              onClick={handleGoogleOAuth}
-              className="py-3 px-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm hover:border-[#0D7A6F]/40 disabled:opacity-60 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer inline-flex items-center justify-center gap-2"
-            >
-              {googleLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              Google
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal("whatsapp")}
-              className="py-3 px-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm hover:border-[#0D7A6F]/40 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer"
-            >
-              WhatsApp
-            </button>
-          </div>
-
-          {/* 1-Click Exhibition Demo Sandbox Card */}
+          {/* Google OAuth */}
           <button
             type="button"
-            onClick={() => loginWithDemoAccount()}
-            className="mt-3.5 w-full p-3 rounded-2xl border border-[#0D7A6F]/25 bg-[#E6F7F4]/65 dark:bg-[#143536]/45 hover:bg-[#E6F7F4] dark:hover:bg-[#143536]/70 flex items-center justify-between text-left transition-all cursor-pointer"
+            disabled={googleLoading}
+            onClick={handleGoogleOAuth}
+            className="w-full py-3 px-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] shadow-sm hover:border-[#0D7A6F]/40 disabled:opacity-60 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer inline-flex items-center justify-center gap-2.5"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-9 w-9 shrink-0 rounded-full bg-[#F5A623] text-slate-900 font-extrabold text-sm flex items-center justify-center">
-                Z
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                  {tr(
-                    language,
-                    "Coba Akun Demo Pameran (Zidan)",
-                    "Try Exhibition Demo Account (Zidan)"
-                  )}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-300 truncate">
-                  {tr(
-                    language,
-                    "1-klik sandbox lokal · Jadwal, tugas & ujian lengkap",
-                    "1-click local sandbox · Sample classes, tasks & exams"
-                  )}
-                </p>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 shrink-0 text-[#0D7A6F] dark:text-[#2DD4BF]" />
+            {googleLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+            {tr(language, "Lanjutkan dengan Google", "Continue with Google")}
           </button>
         </div>
 
@@ -355,13 +311,6 @@ export function LoginScreen() {
 
       {/* Modals */}
       <AnimatePresence>
-        {activeModal === "whatsapp" && (
-          <WhatsAppSimModal
-            language={language}
-            onClose={() => setActiveModal(null)}
-            onSuccess={loginWithWhatsAppSim}
-          />
-        )}
         {activeModal === "forgot" && (
           <ForgotPasswordModal
             language={language}
@@ -388,7 +337,6 @@ export function RegisterScreen() {
     setPrefilledEmail,
     setScreen,
     language,
-    checkEmailExists,
     registerWithEmail,
   } = useApp();
 
@@ -405,9 +353,6 @@ export function RegisterScreen() {
   );
   const [confirmNotice, setConfirmNotice] = useState<string | null>(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-
-  const emailIsDemo =
-    email.trim().includes("@") && checkEmailExists(email);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -508,30 +453,8 @@ export function RegisterScreen() {
                   setConfirmNotice(null);
                 }}
                 placeholder="nama@student.kampus.ac.id"
-                className={`w-full px-4 py-2.5 rounded-2xl border bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-all ${
-                  emailIsDemo
-                    ? "border-amber-400 focus:ring-amber-300/40"
-                    : "border-slate-200 dark:border-white/[0.08] focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F]"
-                }`}
+                className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#18181B] text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0D7A6F]/30 focus:border-[#0D7A6F] transition-all"
               />
-              {emailIsDemo && (
-                <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-[#FEF4D1] dark:bg-amber-950/50 px-3 py-2 text-[11px] text-[#92400E] dark:text-amber-300">
-                  <span className="font-semibold">
-                    {tr(
-                      language,
-                      "Ini email Akun Demo Pameran!",
-                      "This is the Exhibition Demo email!"
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => goToLogin(email)}
-                    className="font-bold text-[#0D7A6F] dark:text-[#2DD4BF] underline shrink-0 cursor-pointer"
-                  >
-                    {tr(language, "Langsung Masuk →", "Log In Now →")}
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
@@ -713,10 +636,9 @@ export function RegisterScreen() {
                 <>
                   <p>
                     <strong>1. Encrypted Cloud &amp; Row-Level Security:</strong>{" "}
-                    Cloud accounts store tasks, schedules, and classes securely
-                    on Supabase Cloud (<code>ap-southeast-1</code>) protected by
-                    strict Row Level Security (RLS), while the Demo Account runs
-                    in a local device sandbox.
+                    Your tasks, schedules, and classes are stored securely on
+                    Supabase Cloud (<code>ap-southeast-1</code>) protected by
+                    strict Row Level Security (RLS).
                   </p>
                   <p>
                     <strong>2. Personal Data Protection:</strong> Jadwalin
@@ -735,10 +657,9 @@ export function RegisterScreen() {
                 <>
                   <p>
                     <strong>1. Penyimpanan Cloud Terenkripsi &amp; RLS:</strong>{" "}
-                    Akun cloud menyimpan data tugas, jadwal, dan kelas secara
-                    aman di Supabase Cloud (<code>ap-southeast-1</code>) dengan
-                    proteksi Row Level Security (RLS), sedangkan Akun Demo
-                    berjalan terisolasi di perangkat lokal.
+                    Data tugas, jadwal, dan kelas Anda disimpan secara aman di
+                    Supabase Cloud (<code>ap-southeast-1</code>) dengan proteksi
+                    Row Level Security (RLS).
                   </p>
                   <p>
                     <strong>2. Perlindungan Data Pribadi:</strong> Jadwalin
@@ -839,162 +760,6 @@ function BottomSheetModal({
         <div className="overflow-y-auto no-scrollbar">{children}</div>
       </motion.div>
     </motion.div>
-  );
-}
-
-function WhatsAppSimModal({
-  language,
-  onClose,
-  onSuccess,
-}: {
-  language: Language;
-  onClose: () => void;
-  onSuccess: (input: { name: string; waNumber: string }) => {
-    ok: boolean;
-    error?: string;
-  };
-}) {
-  const [step, setStep] = useState<"input" | "otp">("input");
-  const [name, setName] = useState("");
-  const [waNumber, setWaNumber] = useState("");
-  const [generatedOtp, setGeneratedOtp] = useState("4821");
-  const [otpInput, setOtpInput] = useState("");
-  const [err, setErr] = useState("");
-
-  const handleRequestOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr("");
-    const cleaned = waNumber.replace(/[^0-9+]/g, "");
-    if (!name.trim() || cleaned.length < 9) {
-      setErr(
-        tr(
-          language,
-          "Masukkan nama dan nomor WhatsApp aktif (min. 9 digit).",
-          "Enter your name and a valid WhatsApp number (min. 9 digits)."
-        )
-      );
-      return;
-    }
-    const code = String(Math.floor(1000 + Math.random() * 9000));
-    setGeneratedOtp(code);
-    setOtpInput("");
-    setStep("otp");
-  };
-
-  const handleVerifyOtp = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr("");
-    if (otpInput.trim() !== generatedOtp) {
-      setErr(
-        tr(
-          language,
-          "Kode verifikasi belum cocok. Cek kode simulasi di atas ya.",
-          "Verification code doesn't match. Check the simulated OTP code above."
-        )
-      );
-      return;
-    }
-    const res = onSuccess({ name, waNumber });
-    if (!res.ok)
-      setErr(res.error || tr(language, "Gagal masuk.", "Sign in failed."));
-  };
-
-  return (
-    <BottomSheetModal
-      language={language}
-      title={tr(language, "Masuk Cepat WhatsApp", "WhatsApp Quick Preview")}
-      badge={tr(
-        language,
-        "Sandbox Pameran + Auto Pengingat WA",
-        "Exhibition Sandbox + Auto WA Reminder"
-      )}
-      onClose={onClose}
-    >
-      {step === "input" ? (
-        <form onSubmit={handleRequestOtp} className="space-y-3">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {tr(
-              language,
-              "Mode pratinjau cepat lokal yang otomatis menghubungkan nomor WA ke ",
-              "Quick local preview mode that automatically connects your WA number to "
-            )}
-            <strong className="text-[#0D7A6F] dark:text-[#2DD4BF]">
-              {tr(
-                language,
-                "Pengingat Deadline",
-                "Deadline Reminders"
-              )}
-            </strong>
-            {tr(
-              language,
-              " (untuk sinkronisasi lintas HP, gunakan Masuk Email atau Google).",
-              " (for cross-device cloud sync, sign in with Email or Google)."
-            )}
-          </p>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={tr(language, "Nama panggilanmu", "Your nickname")}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
-          />
-          <input
-            type="tel"
-            value={waNumber}
-            onChange={(e) => setWaNumber(e.target.value)}
-            placeholder="0812xxxxxxxx"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-sm"
-          />
-          {err && <p className="text-xs text-red-500 font-medium">{err}</p>}
-          <button
-            type="submit"
-            className="w-full py-3 rounded-full bg-[#0D7A6F] text-white font-bold text-sm cursor-pointer"
-          >
-            {tr(language, "Kirim Kode Verifikasi", "Send Verification Code")}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={handleVerifyOtp} className="space-y-3">
-          <div className="rounded-2xl bg-[#E6F7F4] dark:bg-[#143536] p-3 text-xs text-[#0D7A6F] dark:text-[#2DD4BF] flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              <ShieldCheck className="w-4 h-4" />{" "}
-              {tr(language, "Kode OTP Simulasi:", "Simulated OTP Code:")}
-            </span>
-            <span className="text-base font-extrabold tracking-widest">
-              {generatedOtp}
-            </span>
-          </div>
-          <input
-            type="text"
-            maxLength={4}
-            value={otpInput}
-            onChange={(e) => setOtpInput(e.target.value)}
-            placeholder={tr(
-              language,
-              "Masukkan 4 digit kode",
-              "Enter 4-digit code"
-            )}
-            className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-zinc-900 text-center text-lg font-extrabold tracking-[0.4em]"
-          />
-          {err && <p className="text-xs text-red-500 font-medium">{err}</p>}
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setStep("input")}
-              className="px-4 py-3 rounded-full border border-slate-200 dark:border-white/[0.08] text-xs font-bold cursor-pointer"
-            >
-              {tr(language, "Ganti No", "Change")}
-            </button>
-            <button
-              type="submit"
-              className="flex-1 py-3 rounded-full bg-[#0D7A6F] text-white font-bold text-sm cursor-pointer"
-            >
-              {tr(language, "Verifikasi & Masuk", "Verify & Log In")}
-            </button>
-          </div>
-        </form>
-      )}
-    </BottomSheetModal>
   );
 }
 

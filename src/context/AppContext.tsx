@@ -10,14 +10,13 @@ import React, {
   useState,
 } from "react";
 import type { User } from "@supabase/supabase-js";
-import { migrateCalendar, localDate, reminderDate, shift } from "@/lib/schedule";
+import { localDate, reminderDate, shift } from "@/lib/schedule";
 import { useBackHandler } from "@/lib/backNavigation";
 import type {
   AcademicEvent,
   AppScreen,
   BottomTab,
   ClassAnnouncement,
-  ClassRoom,
   DayName,
   FeedbackCategory,
   FeedbackEntry,
@@ -36,20 +35,9 @@ import type {
 } from "@/types/jadwalin";
 import { getTaskUnreadTriggerIso } from "@/lib/dateUtils";
 import { tr } from "@/lib/i18n";
+import { normalizeClassCode, SharedClassRecord } from "@/lib/classCatalog";
 import {
-  CLASS_REGISTRY_KEY,
-  getDefaultClassRegistry,
-  getDefaultGroupRegistry,
-  GROUP_REGISTRY_KEY,
-  normalizeClassCode,
-  SharedClassRecord,
-} from "@/lib/classCatalog";
-import {
-  createDemoAcademicData,
   createEmptyAcademicData,
-  DEMO_USER_ACCOUNT,
-  DEMO_USER_ID,
-  hashPasswordLocal,
   normalizeEmail,
   safeReadJSON,
   safeWriteJSON,
@@ -102,7 +90,7 @@ export interface AuthResult {
 
 interface AppContextValue {
   hydrated: boolean;
-  authMode: "demo" | "cloud" | null;
+  authMode: "cloud" | null;
   isCloudAccount: boolean;
   authErrorNotice: string | null;
   clearAuthErrorNotice: () => void;
@@ -128,7 +116,6 @@ interface AppContextValue {
   activeTab: BottomTab;
   setActiveTab: (tab: BottomTab) => void;
 
-  users: UserAccount[];
   currentUser: UserAccount | null;
   academicData: UserAcademicData;
   updateAcademicData: (
@@ -291,7 +278,6 @@ interface AppContextValue {
   completeSplash: () => void;
   replaySplash: () => void;
 
-  checkEmailExists: (email: string) => boolean;
   loginWithEmail: (email: string, password: string) => Promise<AuthResult>;
   registerWithEmail: (input: {
     name: string;
@@ -301,16 +287,7 @@ interface AppContextValue {
     semester?: number;
   }) => Promise<AuthResult>;
   requestPasswordReset: (email: string) => Promise<AuthResult>;
-  resetLocalPassword: (email: string, newPassword: string) => AuthResult;
-  loginWithDemoAccount: () => AuthResult;
   loginWithGoogleOAuth: () => Promise<AuthResult>;
-  loginWithGoogleSim: (
-    input: { mode: "demo" } | { mode: "custom"; name: string; email: string }
-  ) => AuthResult;
-  loginWithWhatsAppSim: (input: {
-    name: string;
-    waNumber: string;
-  }) => AuthResult;
   logout: () => Promise<void>;
 }
 
@@ -323,8 +300,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const [hydrated, setHydrated] = useState(false);
-  const [authMode, setAuthMode] = useState<"demo" | "cloud" | null>(null);
-  const authModeRef = useRef<"demo" | "cloud" | null>(null);
+  const [authMode, setAuthMode] = useState<"cloud" | null>(null);
+  const authModeRef = useRef<"cloud" | null>(null);
   authModeRef.current = authMode;
 
   const [authErrorNotice, setAuthErrorNotice] = useState<string | null>(null);
@@ -343,7 +320,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeTab, setActiveTabState] = useState<BottomTab>("home");
   const tabHistoryRef = useRef<BottomTab[]>(["home"]);
 
-  const [users, setUsers] = useState<UserAccount[]>([DEMO_USER_ACCOUNT]);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const currentUserRef = useRef<UserAccount | null>(null);
   currentUserRef.current = currentUser;
@@ -359,8 +335,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     Record<string, StudyGroup>
   >({});
   const classCodeToIdRef = useRef<Record<string, string>>({});
-  const localClassRegistryRef = useRef<Record<string, SharedClassRecord>>({});
-  const localGroupRegistryRef = useRef<Record<string, StudyGroup>>({});
 
   const [notifsLastReadAt, setNotifsLastReadAt] = useState<string | null>(null);
   const [feedbacks, setFeedbacks] = useState<FeedbackEntry[]>([]);
@@ -516,7 +490,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [supabase, applyCloudSnapshot]
   );
 
-  // Hydrate local preferences, local demo data & Supabase Auth session on mount
+  // Hydrate local UI preferences & Supabase Auth session on mount
   useEffect(() => {
     let cancelled = false;
 
@@ -532,6 +506,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         url.searchParams.delete("auth_error");
         url.searchParams.delete("auth");
         window.history.replaceState({}, "", url.pathname + url.search);
+      }
+
+      // Clean up legacy local demo sandbox keys if present from older versions
+      try {
+        window.localStorage.removeItem(STORAGE_KEYS.LEGACY_SESSION);
+        window.localStorage.removeItem(STORAGE_KEYS.LEGACY_USERS);
+        window.localStorage.removeItem(STORAGE_KEYS.LEGACY_CLASS_REGISTRY);
+        window.localStorage.removeItem(STORAGE_KEYS.LEGACY_GROUP_REGISTRY);
+        window.localStorage.removeItem(
+          `${STORAGE_KEYS.LEGACY_USER_DATA_PREFIX}usr_demo_zidan`
+        );
+      } catch {
+        // Ignore storage cleanup errors
       }
     }
 
@@ -552,133 +539,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(validLang);
     document.documentElement.lang = validLang;
 
-    let storedUsers = safeReadJSON<UserAccount[]>(STORAGE_KEYS.USERS, []);
-    if (!storedUsers.some((u) => u.id === DEMO_USER_ID)) {
-      storedUsers = [DEMO_USER_ACCOUNT, ...storedUsers];
-      safeWriteJSON(STORAGE_KEYS.USERS, storedUsers);
-    } else {
-      let migratedDemoUser = false;
-      storedUsers = storedUsers.map((u) => {
-        if (u.id === DEMO_USER_ID && u.major === "Ilmu Komunikasi") {
-          migratedDemoUser = true;
-          return { ...u, major: "Bisnis Digital", semester: 1 };
-        }
-        return u;
-      });
-      if (migratedDemoUser) {
-        safeWriteJSON(STORAGE_KEYS.USERS, storedUsers);
-      }
-    }
-    setUsers(storedUsers);
     setFeedbacks(safeReadJSON<FeedbackEntry[]>(STORAGE_KEYS.FEEDBACKS, []));
-
-    const demoKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${DEMO_USER_ID}`;
-    if (!window.localStorage.getItem(demoKey)) {
-      safeWriteJSON(demoKey, createDemoAcademicData());
-    }
-
-    const defaults = getDefaultClassRegistry();
-    const storedRegistry = safeReadJSON<Record<string, SharedClassRecord>>(
-      CLASS_REGISTRY_KEY,
-      {}
-    );
-    const mergedRegistry: Record<string, SharedClassRecord> = {
-      ...defaults,
-      ...storedRegistry,
-    };
-    for (const key of Object.keys(defaults)) {
-      if (!mergedRegistry[key]?.announcements) {
-        mergedRegistry[key] = {
-          ...mergedRegistry[key],
-          announcements: defaults[key].announcements || [],
-        };
-      }
-    }
-    safeWriteJSON(CLASS_REGISTRY_KEY, mergedRegistry);
-    localClassRegistryRef.current = mergedRegistry;
-    setClassRegistry(mergedRegistry);
-
-    const defaultGroups = getDefaultGroupRegistry();
-    const storedGroups = safeReadJSON<Record<string, StudyGroup>>(
-      GROUP_REGISTRY_KEY,
-      {}
-    );
-    const mergedGroups: Record<string, StudyGroup> = {
-      ...defaultGroups,
-      ...storedGroups,
-    };
-    safeWriteJSON(GROUP_REGISTRY_KEY, mergedGroups);
-    localGroupRegistryRef.current = mergedGroups;
-    setGroupRegistry(mergedGroups);
 
     const seen = safeReadJSON<boolean>(STORAGE_KEYS.INTRO_SEEN, false);
     setIntroSeen(seen);
 
     const hydrateAuth = async () => {
-      const localSessionUserId = safeReadJSON<string | null>(
-        STORAGE_KEYS.SESSION,
-        null
-      );
-
-      // Local Sandbox mode (Demo Zidan or local simulated WA/Google account)
-      if (localSessionUserId) {
-        const found =
-          storedUsers.find((u) => u.id === localSessionUserId) || null;
-        if (found) {
-          setAuthMode("demo");
-          authModeRef.current = "demo";
-          setCurrentUser(found);
-          const data = safeReadJSON<UserAcademicData>(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${found.id}`,
-            found.id === DEMO_USER_ID
-              ? createDemoAcademicData()
-              : createEmptyAcademicData()
-          );
-          let upgraded = migrateCalendar(data, found.id === DEMO_USER_ID);
-          if (found.id === DEMO_USER_ID) {
-            const demoById = Object.fromEntries(
-              Object.values(defaultGroups).map((g) => [g.id, g])
-            );
-            if (upgraded.groups.some((g) => demoById[g.id] && !g.code)) {
-              upgraded = {
-                ...upgraded,
-                groups: upgraded.groups.map((g) =>
-                  demoById[g.id] && !g.code
-                    ? {
-                        ...demoById[g.id],
-                        ...g,
-                        code: demoById[g.id].code,
-                        workspaceUrl:
-                          g.workspaceUrl || demoById[g.id].workspaceUrl,
-                        notes: g.notes || demoById[g.id].notes,
-                        subtasks: g.subtasks || demoById[g.id].subtasks,
-                        progress: g.subtasks
-                          ? g.progress
-                          : demoById[g.id].progress,
-                      }
-                    : g
-                ),
-              };
-            }
-          }
-          if (data !== upgraded) {
-            safeWriteJSON(
-              STORAGE_KEYS.USER_DATA_PREFIX + found.id,
-              upgraded
-            );
-          }
-          setAcademicData(upgraded);
-          const savedReadAt = safeReadJSON<string | null>(
-            `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${found.id}`,
-            null
-          );
-          setNotifsLastReadAt(savedReadAt);
-          setHydrated(true);
-          return;
-        }
-      }
-
-      // Check Supabase Cloud session
       if (supabase) {
         try {
           const {
@@ -728,8 +594,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (
         (event === "SIGNED_IN" || event === "USER_UPDATED") &&
-        session?.user &&
-        authModeRef.current !== "demo"
+        session?.user
       ) {
         void fetchCloudSnapshot(supabase, session.user)
           .then((snap) => {
@@ -747,8 +612,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         authModeRef.current = null;
         setCurrentUser(null);
         setAcademicData(createEmptyAcademicData());
-        setClassRegistry(localClassRegistryRef.current);
-        setGroupRegistry(localGroupRegistryRef.current);
+        setClassRegistry({});
+        setGroupRegistry({});
+        classCodeToIdRef.current = {};
         setNotifsLastReadAt(null);
         if (screenRef.current === "app") {
           setScreen("login");
@@ -898,50 +764,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useBackHandler(screen === "splash" && isReplayingSplash, completeSplash, 100);
 
-  const activateLocalUserSession = useCallback(
-    (user: UserAccount, isNewCleanAccount = false) => {
-      setAuthMode("demo");
-      authModeRef.current = "demo";
-      setCurrentUser(user);
-      currentUserRef.current = user;
-      safeWriteJSON(STORAGE_KEYS.SESSION, user.id);
-
-      setClassRegistry(localClassRegistryRef.current);
-      setGroupRegistry(localGroupRegistryRef.current);
-
-      const dataKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${user.id}`;
-      let data: UserAcademicData;
-      if (isNewCleanAccount) {
-        data = createEmptyAcademicData();
-        safeWriteJSON(dataKey, data);
-      } else {
-        data = safeReadJSON<UserAcademicData>(
-          dataKey,
-          user.id === DEMO_USER_ID
-            ? createDemoAcademicData()
-            : createEmptyAcademicData()
-        );
-        data = migrateCalendar(data, user.id === DEMO_USER_ID);
-        safeWriteJSON(dataKey, data);
-      }
-      setAcademicData(data);
-      const savedReadAt = safeReadJSON<string | null>(
-        `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${user.id}`,
-        null
-      );
-      setNotifsLastReadAt(savedReadAt);
-      setActiveTab("home");
-      setScreen("app");
-    },
-    [setActiveTab]
-  );
-
   const updateAcademicData = useCallback(
     (updater: (prev: UserAcademicData) => UserAcademicData) => {
       setAcademicData((prev) => {
         const rawNext = updater(prev);
 
-        // In Cloud mode, ensure all newly added schedules & academic events receive valid UUIDs immediately
+        // Ensure all newly added schedules & academic events receive valid UUIDs immediately
         if (
           supabase &&
           authModeRef.current === "cloud" &&
@@ -996,12 +824,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return next;
         }
 
-        if (currentUserRef.current) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUserRef.current.id}`,
-            rawNext
-          );
-        }
         return rawNext;
       });
     },
@@ -1010,28 +832,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addTask = useCallback(
     (task: Omit<TaskItem, "id">) => {
-      const id =
-        authModeRef.current === "cloud"
-          ? generateUuid()
-          : `tsk_${Date.now().toString(36)}_${Math.random()
-              .toString(36)
-              .slice(2, 6)}`;
+      const id = generateUuid();
       const newTask: TaskItem = {
         ...task,
         createdAt: task.createdAt || new Date().toISOString(),
         id,
       };
 
-      setAcademicData((prev) => {
-        const next = { ...prev, tasks: [newTask, ...prev.tasks] };
-        if (authModeRef.current !== "cloud" && currentUserRef.current) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUserRef.current.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({ ...prev, tasks: [newTask, ...prev.tasks] }));
 
       if (
         supabase &&
@@ -1057,21 +865,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateTaskStatus = useCallback(
     (taskId: string, status: TaskStatus) => {
       const target = academicData.tasks.find((t) => t.id === taskId);
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          tasks: prev.tasks.map((t) =>
-            t.id === taskId ? { ...t, status } : t
-          ),
-        };
-        if (authModeRef.current !== "cloud" && currentUserRef.current) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUserRef.current.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, status } : t)),
+      }));
 
       if (
         supabase &&
@@ -1101,21 +898,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateTask = useCallback(
     (taskId: string, patch: Partial<Omit<TaskItem, "id">>) => {
       const target = academicData.tasks.find((t) => t.id === taskId);
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          tasks: prev.tasks.map((t) =>
-            t.id === taskId ? { ...t, ...patch } : t
-          ),
-        };
-        if (authModeRef.current !== "cloud" && currentUserRef.current) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUserRef.current.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId ? { ...t, ...patch } : t
+        ),
+      }));
 
       if (
         supabase &&
@@ -1144,19 +932,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteTask = useCallback(
     (taskId: string) => {
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          tasks: prev.tasks.filter((t) => t.id !== taskId),
-        };
-        if (authModeRef.current !== "cloud" && currentUserRef.current) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUserRef.current.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      }));
 
       if (supabase && authModeRef.current === "cloud") {
         void deleteCloudTask(supabase, taskId).catch(() => {
@@ -1169,15 +948,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addSchedule = useCallback(
     (schedule: Omit<ScheduleItem, "id">) => {
-      const id =
-        authModeRef.current === "cloud"
-          ? generateUuid()
-          : `sch_${Date.now().toString(36)}_${Math.random()
-              .toString(36)
-              .slice(2, 6)}`;
       const newSchedule: ScheduleItem = {
         ...schedule,
-        id,
+        id: generateUuid(),
       };
       updateAcademicData((prev) => ({
         ...prev,
@@ -1205,7 +978,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       schedules: Omit<ScheduleItem, "id">[];
       events: Omit<AcademicEvent, "id">[];
     }) => {
-      const stamp = Date.now().toString(36);
       function unique<T>(
         existing: T[],
         incoming: T[],
@@ -1238,41 +1010,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         JSON.stringify([t.title, t.deadline, t.course])
       );
       const nowIso = new Date().toISOString();
-      const isCloud = authModeRef.current === "cloud";
 
-      const createdTasks: TaskItem[] = tasks.map((t, i) => ({
+      const createdTasks: TaskItem[] = tasks.map((t) => ({
         ...t,
         createdAt: t.createdAt || nowIso,
-        id: isCloud ? generateUuid() : `tsk_ics_${stamp}_${i}`,
+        id: generateUuid(),
       }));
-      const createdSchedules: ScheduleItem[] = schedules.map((s, i) => ({
+      const createdSchedules: ScheduleItem[] = schedules.map((s) => ({
         ...s,
-        id: isCloud ? generateUuid() : `sch_ics_${stamp}_${i}`,
+        id: generateUuid(),
       }));
-      const createdEvents: AcademicEvent[] = events.map((e, i) => ({
+      const createdEvents: AcademicEvent[] = events.map((e) => ({
         ...e,
-        id: isCloud ? generateUuid() : `evt_ics_${stamp}_${i}`,
+        id: generateUuid(),
       }));
 
-      setAcademicData((prev) => {
-        const next: UserAcademicData = {
-          ...prev,
-          tasks: [...createdTasks, ...prev.tasks],
-          events: [...prev.events, ...createdEvents],
-          schedules: [...prev.schedules, ...createdSchedules].sort((a, b) =>
-            a.startTime.localeCompare(b.startTime)
-          ),
-        };
-        if (!isCloud && currentUserRef.current) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUserRef.current.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        tasks: [...createdTasks, ...prev.tasks],
+        events: [...prev.events, ...createdEvents],
+        schedules: [...prev.schedules, ...createdSchedules].sort((a, b) =>
+          a.startTime.localeCompare(b.startTime)
+        ),
+      }));
 
-      if (isCloud && supabase && currentUserRef.current) {
+      if (authModeRef.current === "cloud" && supabase && currentUserRef.current) {
         const uid = currentUserRef.current.id;
         const ops: PromiseLike<unknown>[] = [];
         if (createdTasks.length > 0) {
@@ -1342,7 +1104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       waReminderEnabled?: boolean;
       waReminderLeadTime?: WaReminderLeadTime;
     }): Promise<{ ok: boolean; error?: string }> => {
-      if (!currentUser) {
+      if (!currentUser || !supabase || !isUuid(currentUser.id)) {
         return {
           ok: false,
           error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
@@ -1364,47 +1126,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       setCurrentUser(optimisticUser);
 
-      if (authMode === "cloud" && supabase && isUuid(currentUser.id)) {
-        try {
-          const uploadedAvatarUrl = await updateCloudUserProfile(
-            supabase,
-            currentUser.id,
-            patch
-          );
-          if (uploadedAvatarUrl !== undefined) {
-            setCurrentUser((curr) =>
-              curr
-                ? { ...curr, avatarUrl: uploadedAvatarUrl || undefined }
-                : curr
-            );
-          }
-          return { ok: true };
-        } catch (err) {
-          setCurrentUser(prevUser);
-          return {
-            ok: false,
-            error:
-              err instanceof Error
-                ? err.message
-                : tr(
-                    language,
-                    "Gagal memperbarui profil ke cloud.",
-                    "Failed to update cloud profile."
-                  ),
-          };
-        }
-      }
-
-      setUsers((prev) => {
-        const next = prev.map((u) =>
-          u.id === optimisticUser.id ? optimisticUser : u
+      try {
+        const uploadedAvatarUrl = await updateCloudUserProfile(
+          supabase,
+          currentUser.id,
+          patch
         );
-        safeWriteJSON(STORAGE_KEYS.USERS, next);
-        return next;
-      });
-      return { ok: true };
+        if (uploadedAvatarUrl !== undefined) {
+          setCurrentUser((curr) =>
+            curr
+              ? { ...curr, avatarUrl: uploadedAvatarUrl || undefined }
+              : curr
+          );
+        }
+        return { ok: true };
+      } catch (err) {
+        setCurrentUser(prevUser);
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : tr(
+                  language,
+                  "Gagal memperbarui profil ke cloud.",
+                  "Failed to update cloud profile."
+                ),
+        };
+      }
     },
-    [currentUser, authMode, supabase, language]
+    [currentUser, supabase, language]
   );
 
   const changePassword = useCallback(
@@ -1412,7 +1163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       oldPassword: string,
       newPassword: string
     ): Promise<{ ok: boolean; error?: string }> => {
-      if (!currentUser) {
+      if (!currentUser || !supabase) {
         return {
           ok: false,
           error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
@@ -1429,59 +1180,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (authMode === "cloud" && supabase) {
-        if (currentUser.authProvider === "email") {
-          const { error: verifyErr } = await supabase.auth.signInWithPassword({
-            email: currentUser.email,
-            password: oldPassword,
-          });
-          if (verifyErr) {
-            return {
-              ok: false,
-              error: tr(
-                language,
-                "Kata sandi lama belum sesuai.",
-                "Current password does not match."
-              ),
-            };
-          }
-        }
-        const { error } = await supabase.auth.updateUser({
-          password: newPassword,
+      if (currentUser.authProvider === "email") {
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({
+          email: currentUser.email,
+          password: oldPassword,
         });
-        if (error) {
-          return { ok: false, error: error.message };
+        if (verifyErr) {
+          return {
+            ok: false,
+            error: tr(
+              language,
+              "Kata sandi lama belum sesuai.",
+              "Current password does not match."
+            ),
+          };
         }
-        return { ok: true };
       }
-
-      if (
-        currentUser.authProvider === "email" &&
-        currentUser.passwordHash !== hashPasswordLocal(oldPassword)
-      ) {
-        return {
-          ok: false,
-          error: tr(
-            language,
-            "Kata sandi lama belum sesuai.",
-            "Current password does not match."
-          ),
-        };
-      }
-      const updated: UserAccount = {
-        ...currentUser,
-        passwordHash: hashPasswordLocal(newPassword),
-        authProvider: "email",
-      };
-      setCurrentUser(updated);
-      setUsers((prev) => {
-        const next = prev.map((u) => (u.id === updated.id ? updated : u));
-        safeWriteJSON(STORAGE_KEYS.USERS, next);
-        return next;
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
       });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
       return { ok: true };
     },
-    [currentUser, authMode, supabase, language]
+    [currentUser, supabase, language]
   );
 
   const changeEmail = useCallback(
@@ -1489,20 +1212,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       newEmail: string,
       currentPassword?: string
     ): Promise<{ ok: boolean; error?: string; notice?: string }> => {
-      if (!currentUser) {
+      if (!currentUser || !supabase) {
         return {
           ok: false,
           error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
-        };
-      }
-      if (currentUser.id === DEMO_USER_ID) {
-        return {
-          ok: false,
-          error: tr(
-            language,
-            "Email akun Demo Pameran tidak dapat diubah agar kredensial demo tetap konsisten.",
-            "The Exhibition Demo Account email cannot be changed to keep demo login consistent."
-          ),
         };
       }
       const normalized = normalizeEmail(newEmail);
@@ -1531,102 +1244,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (authMode === "cloud" && supabase) {
-        if (currentUser.authProvider === "email") {
-          const { error: verifyErr } = await supabase.auth.signInWithPassword({
-            email: currentUser.email,
-            password: currentPassword || "",
-          });
-          if (verifyErr) {
-            return {
-              ok: false,
-              error: tr(
-                language,
-                "Kata sandi saat ini belum sesuai.",
-                "Current password does not match."
-              ),
-            };
-          }
-        }
-
-        const redirectTo =
-          typeof window !== "undefined"
-            ? `${window.location.origin}/auth/callback`
-            : undefined;
-        const { data, error } = await supabase.auth.updateUser(
-          { email: normalized },
-          { emailRedirectTo: redirectTo }
-        );
-        if (error) {
-          return { ok: false, error: error.message };
-        }
-
-        if (data.user?.email && normalizeEmail(data.user.email) === normalized) {
-          setCurrentUser((prev) =>
-            prev ? { ...prev, email: normalized } : prev
-          );
+      if (currentUser.authProvider === "email") {
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({
+          email: currentUser.email,
+          password: currentPassword || "",
+        });
+        if (verifyErr) {
           return {
-            ok: true,
-            notice: tr(
+            ok: false,
+            error: tr(
               language,
-              "Alamat email berhasil diperbarui.",
-              "Email address updated successfully."
+              "Kata sandi saat ini belum sesuai.",
+              "Current password does not match."
             ),
           };
         }
+      }
 
+      const redirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback`
+          : undefined;
+      const { data, error } = await supabase.auth.updateUser(
+        { email: normalized },
+        { emailRedirectTo: redirectTo }
+      );
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+
+      if (data.user?.email && normalizeEmail(data.user.email) === normalized) {
+        setCurrentUser((prev) =>
+          prev ? { ...prev, email: normalized } : prev
+        );
         return {
           ok: true,
           notice: tr(
             language,
-            "Tautan konfirmasi perubahan email telah dikirim ke alamat email barumu.",
-            "A confirmation link has been sent to your new email address."
+            "Alamat email berhasil diperbarui.",
+            "Email address updated successfully."
           ),
         };
       }
 
-      if (
-        users.some(
-          (u) =>
-            u.id !== currentUser.id && normalizeEmail(u.email) === normalized
-        )
-      ) {
-        return {
-          ok: false,
-          error: tr(
-            language,
-            "Email tersebut sudah digunakan oleh akun lain.",
-            "That email is already registered to another account."
-          ),
-        };
-      }
-      if (
-        currentUser.authProvider === "email" &&
-        currentUser.passwordHash !== hashPasswordLocal(currentPassword || "")
-      ) {
-        return {
-          ok: false,
-          error: tr(
-            language,
-            "Kata sandi saat ini belum sesuai.",
-            "Current password does not match."
-          ),
-        };
-      }
-
-      const updated: UserAccount = {
-        ...currentUser,
-        email: normalized,
+      return {
+        ok: true,
+        notice: tr(
+          language,
+          "Tautan konfirmasi perubahan email telah dikirim ke alamat email barumu.",
+          "A confirmation link has been sent to your new email address."
+        ),
       };
-      setCurrentUser(updated);
-      setUsers((prev) => {
-        const next = prev.map((u) => (u.id === updated.id ? updated : u));
-        safeWriteJSON(STORAGE_KEYS.USERS, next);
-        return next;
-      });
-      return { ok: true };
     },
-    [currentUser, authMode, supabase, users, language]
+    [currentUser, supabase, language]
   );
 
   const submitFeedback = useCallback(
@@ -1644,7 +1314,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         typeof input === "string" ? { message: input } : input;
       const trimmed = normalized.message.trim();
       if (!trimmed) return;
-      const id = authMode === "cloud" ? generateUuid() : `fb_${Date.now().toString(36)}`;
+      const id = generateUuid();
       const entry: FeedbackEntry = {
         id,
         userId: currentUser?.id || "guest",
@@ -1662,7 +1332,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
 
-      if (authMode === "cloud" && supabase && currentUser) {
+      if (supabase && currentUser) {
         void insertCloudFeedback(supabase, currentUser.id, {
           id,
           message: trimmed,
@@ -1672,7 +1342,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [currentUser, authMode, supabase]
+    [currentUser, supabase]
   );
 
   const markAllNotifsRead = useCallback(() => {
@@ -1683,99 +1353,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${currentUser.id}`,
         nowIso
       );
-      if (authMode === "cloud" && supabase && isUuid(currentUser.id)) {
+      if (supabase && isUuid(currentUser.id)) {
         void updateCloudUserPrefs(supabase, currentUser.id, {
           notifsLastReadAt: nowIso,
         });
       }
     }
-  }, [currentUser, authMode, supabase]);
-
-  const persistRegistry = useCallback(
-    (next: Record<string, SharedClassRecord>) => {
-      localClassRegistryRef.current = next;
-      setClassRegistry(next);
-      safeWriteJSON(CLASS_REGISTRY_KEY, next);
-    },
-    []
-  );
-
-  const persistGroupRegistry = useCallback(
-    (next: Record<string, StudyGroup>) => {
-      localGroupRegistryRef.current = next;
-      setGroupRegistry(next);
-      safeWriteJSON(GROUP_REGISTRY_KEY, next);
-    },
-    []
-  );
+  }, [currentUser, supabase]);
 
   const resetCurrentUserData = useCallback(async () => {
-    if (!currentUser) return;
+    if (!currentUser || !supabase || !isUuid(currentUser.id)) return;
 
-    if (authMode === "cloud" && supabase && isUuid(currentUser.id)) {
-      await resetCloudAccountData(supabase, currentUser.id);
-      setAcademicData(createEmptyAcademicData());
-      setClassRegistry({});
-      setGroupRegistry({});
-      classCodeToIdRef.current = {};
-      setNotifsLastReadAt(null);
-      if (typeof window !== "undefined") {
-        window.localStorage.removeItem(
-          `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${currentUser.id}`
-        );
-        window.localStorage.removeItem(
-          `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${currentUser.id}`
-        );
-        window.dispatchEvent(new CustomEvent("jadwalin:alin-reset"));
-      }
-      await refreshCloudData();
-      return;
-    }
-
-    const defaults = getDefaultClassRegistry();
-    const nextRegistry: Record<string, SharedClassRecord> = { ...classRegistry };
-
-    if (currentUser.id === DEMO_USER_ID) {
-      for (const key of Object.keys(nextRegistry)) {
-        if (defaults[key]) {
-          nextRegistry[key] = defaults[key];
-        } else if (
-          nextRegistry[key].adminUserId === DEMO_USER_ID &&
-          nextRegistry[key].memberCount <= 1
-        ) {
-          delete nextRegistry[key];
-        } else if (academicData.classes.some((c) => c.code === key)) {
-          nextRegistry[key] = {
-            ...nextRegistry[key],
-            memberCount: Math.max(0, nextRegistry[key].memberCount - 1),
-          };
-        }
-      }
-      persistGroupRegistry({
-        ...groupRegistry,
-        ...getDefaultGroupRegistry(),
-      });
-    } else {
-      for (const cls of academicData.classes) {
-        const rec = nextRegistry[cls.code];
-        if (!rec) continue;
-        const nextCount = Math.max(0, rec.memberCount - 1);
-        if (!defaults[cls.code] && nextCount === 0) {
-          delete nextRegistry[cls.code];
-        } else {
-          nextRegistry[cls.code] = { ...rec, memberCount: nextCount };
-        }
-      }
-    }
-    persistRegistry(nextRegistry);
-
-    const fresh =
-      currentUser.id === DEMO_USER_ID
-        ? createDemoAcademicData()
-        : createEmptyAcademicData();
-    setAcademicData(fresh);
-    safeWriteJSON(`${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`, fresh);
-
+    await resetCloudAccountData(supabase, currentUser.id);
+    setAcademicData(createEmptyAcademicData());
+    setClassRegistry({});
+    setGroupRegistry({});
+    classCodeToIdRef.current = {};
     setNotifsLastReadAt(null);
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(
@@ -1786,150 +1379,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       window.dispatchEvent(new CustomEvent("jadwalin:alin-reset"));
     }
-  }, [
-    currentUser,
-    authMode,
-    supabase,
-    refreshCloudData,
-    classRegistry,
-    groupRegistry,
-    academicData.classes,
-    persistRegistry,
-    persistGroupRegistry,
-  ]);
+    await refreshCloudData();
+  }, [currentUser, supabase, refreshCloudData]);
 
   const deleteCurrentAccount = useCallback(async (): Promise<{
     ok: boolean;
     error?: string;
   }> => {
-    if (!currentUser) {
+    if (!currentUser || !supabase) {
       return {
         ok: false,
         error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
       };
     }
-    if (currentUser.id === DEMO_USER_ID) {
+
+    try {
+      const res = await fetch("/api/account/delete", { method: "POST" });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        errorEn?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return {
+          ok: false,
+          error:
+            language === "en"
+              ? json.errorEn || json.error || "Failed to delete account."
+              : json.error || "Gagal menghapus akun.",
+        };
+      }
+
+      const uid = currentUser.id;
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(
+          `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${uid}`
+        );
+        window.localStorage.removeItem(
+          `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${uid}`
+        );
+      }
+      setAuthMode(null);
+      authModeRef.current = null;
+      setCurrentUser(null);
+      setAcademicData(createEmptyAcademicData());
+      setClassRegistry({});
+      setGroupRegistry({});
+      classCodeToIdRef.current = {};
+      setNotifsLastReadAt(null);
+      setScreen("login");
+      return { ok: true };
+    } catch {
       return {
         ok: false,
         error: tr(
           language,
-          "Akun Demo Pameran tidak dapat dihapus permanen. Gunakan menu Reset Data.",
-          "The Exhibition Demo Account cannot be permanently deleted. Use Reset Data instead."
+          "Koneksi gagal saat menghapus akun. Coba lagi sebentar ya.",
+          "Connection error while deleting account. Please try again."
         ),
       };
     }
-
-    if (authMode === "cloud" && supabase) {
-      try {
-        const res = await fetch("/api/account/delete", { method: "POST" });
-        const json = (await res.json()) as {
-          ok?: boolean;
-          error?: string;
-          errorEn?: string;
-        };
-        if (!res.ok || !json.ok) {
-          return {
-            ok: false,
-            error:
-              language === "en"
-                ? json.errorEn || json.error || "Failed to delete account."
-                : json.error || "Gagal menghapus akun.",
-          };
-        }
-
-        const uid = currentUser.id;
-        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem(
-            `${STORAGE_KEYS.NOTIFS_READ_PREFIX}${uid}`
-          );
-          window.localStorage.removeItem(
-            `${STORAGE_KEYS.ALIN_CHAT_PREFIX}${uid}`
-          );
-        }
-        setAuthMode(null);
-        authModeRef.current = null;
-        setCurrentUser(null);
-        setAcademicData(createEmptyAcademicData());
-        setClassRegistry(localClassRegistryRef.current);
-        setGroupRegistry(localGroupRegistryRef.current);
-        setNotifsLastReadAt(null);
-        setScreen("login");
-        return { ok: true };
-      } catch {
-        return {
-          ok: false,
-          error: tr(
-            language,
-            "Koneksi gagal saat menghapus akun. Coba lagi sebentar ya.",
-            "Connection error while deleting account. Please try again."
-          ),
-        };
-      }
-    }
-
-    const defaults = getDefaultClassRegistry();
-    const nextRegistry: Record<string, SharedClassRecord> = { ...classRegistry };
-    for (const cls of academicData.classes) {
-      const rec = nextRegistry[cls.code];
-      if (!rec) continue;
-      const nextCount = Math.max(0, rec.memberCount - 1);
-      if (!defaults[cls.code] && nextCount === 0) {
-        delete nextRegistry[cls.code];
-      } else {
-        nextRegistry[cls.code] = { ...rec, memberCount: nextCount };
-      }
-    }
-    persistRegistry(nextRegistry);
-
-    const defaultGroups = getDefaultGroupRegistry();
-    const nextGroups: Record<string, StudyGroup> = { ...groupRegistry };
-    for (const grp of academicData.groups) {
-      if (!grp.code || !nextGroups[grp.code]) continue;
-      const nextCount = Math.max(0, nextGroups[grp.code].memberCount - 1);
-      if (!defaultGroups[grp.code] && nextCount === 0) {
-        delete nextGroups[grp.code];
-      } else {
-        nextGroups[grp.code] = {
-          ...nextGroups[grp.code],
-          memberCount: nextCount,
-        };
-      }
-    }
-    persistGroupRegistry(nextGroups);
-
-    const uid = currentUser.id;
-    const nextUsers = users.filter((u) => u.id !== uid);
-    setUsers(nextUsers);
-    safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
-
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(STORAGE_KEYS.SESSION);
-      window.localStorage.removeItem(`${STORAGE_KEYS.USER_DATA_PREFIX}${uid}`);
-      window.localStorage.removeItem(`${STORAGE_KEYS.NOTIFS_READ_PREFIX}${uid}`);
-      window.localStorage.removeItem(`${STORAGE_KEYS.ALIN_CHAT_PREFIX}${uid}`);
-    }
-
-    setAuthMode(null);
-    authModeRef.current = null;
-    setCurrentUser(null);
-    setAcademicData(createEmptyAcademicData());
-    setNotifsLastReadAt(null);
-    setScreen("login");
-    return { ok: true };
-  }, [
-    currentUser,
-    authMode,
-    supabase,
-    language,
-    users,
-    classRegistry,
-    groupRegistry,
-    academicData.classes,
-    academicData.groups,
-    persistRegistry,
-    persistGroupRegistry,
-  ]);
+  }, [currentUser, supabase, language]);
 
   /* ---------- Classes & Announcements ---------- */
 
@@ -1938,7 +1449,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       name: string;
       code: string;
     }): Promise<{ ok: boolean; error?: string; code?: string }> => {
-      if (!currentUser) {
+      if (!currentUser || !supabase || !isUuid(currentUser.id)) {
         return {
           ok: false,
           error: tr(
@@ -1961,82 +1472,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (authMode === "cloud" && supabase && isUuid(currentUser.id)) {
-        try {
-          await createCloudClassRoom(supabase, currentUser.id, { name, code });
-          await refreshCloudData();
-          return { ok: true, code };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "";
-          const isDuplicate =
-            /duplicate|unique|23505/i.test(msg) || Boolean(classRegistry[code]);
-          return {
-            ok: false,
-            error: isDuplicate
-              ? tr(
-                  language,
-                  `Kode ${code} sudah dipakai. Pilih kode unik lain ya.`,
-                  `Code ${code} is already taken. Please pick another unique code.`
-                )
-              : msg ||
-                tr(
-                  language,
-                  "Gagal membuat kelas baru.",
-                  "Failed to create class."
-                ),
-          };
-        }
-      }
-
-      if (classRegistry[code]) {
+      try {
+        await createCloudClassRoom(supabase, currentUser.id, { name, code });
+        await refreshCloudData();
+        return { ok: true, code };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        const isDuplicate =
+          /duplicate|unique|23505/i.test(msg) || Boolean(classRegistry[code]);
         return {
           ok: false,
-          error: tr(
-            language,
-            `Kode ${code} sudah dipakai. Pilih kode unik lain ya.`,
-            `Code ${code} is already taken. Please pick another unique code.`
-          ),
+          error: isDuplicate
+            ? tr(
+                language,
+                `Kode ${code} sudah dipakai. Pilih kode unik lain ya.`,
+                `Code ${code} is already taken. Please pick another unique code.`
+              )
+            : msg ||
+              tr(
+                language,
+                "Gagal membuat kelas baru.",
+                "Failed to create class."
+              ),
         };
       }
-
-      const nowIso = new Date().toISOString();
-      const newRecord: SharedClassRecord = {
-        code,
-        name,
-        adminUserId: currentUser.id,
-        memberCount: 1,
-        createdAt: nowIso,
-        tasks: [],
-        schedules: [],
-        announcements: [],
-      };
-      persistRegistry({ ...classRegistry, [code]: newRecord });
-
-      const newClass: ClassRoom = {
-        id: `cls_${Date.now().toString(36)}`,
-        code,
-        name,
-        role: "admin",
-        memberCount: 1,
-        createdAt: nowIso,
-      };
-      updateAcademicData((prev) => ({
-        ...prev,
-        classes: [newClass, ...prev.classes],
-      }));
-
-      return { ok: true, code };
     },
-    [
-      currentUser,
-      authMode,
-      supabase,
-      refreshCloudData,
-      language,
-      classRegistry,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [currentUser, supabase, refreshCloudData, language, classRegistry]
   );
 
   const updateClassNameAsAdmin = useCallback(
@@ -2055,104 +1516,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ),
         };
       }
-
-      if (authMode === "cloud" && supabase) {
-        const classId = classCodeToIdRef.current[classCode];
-        if (!classId) {
-          return {
-            ok: false,
-            error: tr(
-              language,
-              "Kelas tidak ditemukan.",
-              "Class not found."
-            ),
-          };
-        }
-        setAcademicData((prev) => ({
-          ...prev,
-          classes: prev.classes.map((c) =>
-            c.code === classCode ? { ...c, name: trimmed } : c
-          ),
-        }));
-        setClassRegistry((prev) => {
-          const rec = prev[classCode];
-          if (!rec) return prev;
-          return {
-            ...prev,
-            [classCode]: {
-              ...rec,
-              name: trimmed,
-              announcements: (rec.announcements || []).map((a) => ({
-                ...a,
-                className: trimmed,
-              })),
-            },
-          };
-        });
-        try {
-          await renameCloudClassRoom(supabase, classId, trimmed);
-          return { ok: true };
-        } catch (err) {
-          await refreshCloudData();
-          return {
-            ok: false,
-            error:
-              err instanceof Error
-                ? err.message
-                : tr(language, "Gagal mengubah nama kelas.", "Failed to rename class."),
-          };
-        }
+      if (!supabase) {
+        return {
+          ok: false,
+          error: tr(language, "Sesi tidak ditemukan.", "Session not found."),
+        };
       }
 
-      const record = classRegistry[classCode];
-      if (record) {
-        persistRegistry({
-          ...classRegistry,
-          [classCode]: {
-            ...record,
-            name: trimmed,
-            announcements: (record.announcements || []).map((a) => ({
-              ...a,
-              className: trimmed,
-            })),
-          },
-        });
+      const classId = classCodeToIdRef.current[classCode];
+      if (!classId) {
+        return {
+          ok: false,
+          error: tr(language, "Kelas tidak ditemukan.", "Class not found."),
+        };
       }
-      updateAcademicData((prev) => ({
+      setAcademicData((prev) => ({
         ...prev,
         classes: prev.classes.map((c) =>
           c.code === classCode ? { ...c, name: trimmed } : c
         ),
       }));
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            classes: memberData.classes.map((c) =>
-              c.code === classCode ? { ...c, name: trimmed } : c
-            ),
-          });
-        }
+      setClassRegistry((prev) => {
+        const rec = prev[classCode];
+        if (!rec) return prev;
+        return {
+          ...prev,
+          [classCode]: {
+            ...rec,
+            name: trimmed,
+            announcements: (rec.announcements || []).map((a) => ({
+              ...a,
+              className: trimmed,
+            })),
+          },
+        };
+      });
+      try {
+        await renameCloudClassRoom(supabase, classId, trimmed);
+        return { ok: true };
+      } catch (err) {
+        await refreshCloudData();
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : tr(
+                  language,
+                  "Gagal mengubah nama kelas.",
+                  "Failed to rename class."
+                ),
+        };
       }
-      return { ok: true };
     },
-    [
-      language,
-      authMode,
-      supabase,
-      refreshCloudData,
-      classRegistry,
-      users,
-      currentUser,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [language, supabase, refreshCloudData]
   );
 
   const joinClassByCode = useCallback(
@@ -2165,7 +1582,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       syncedSchedules?: number;
       className?: string;
     }> => {
-      if (!currentUser) {
+      if (!currentUser || !supabase) {
         return {
           ok: false,
           error: tr(
@@ -2199,161 +1616,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (authMode === "cloud" && supabase) {
-        try {
-          const joined = await joinCloudClassByCode(supabase, code);
-          const snap = await refreshCloudData();
-          const syncedTasks =
-            snap?.academicData.tasks.filter((t) => t.sourceClassCode === joined.code)
-              .length || 0;
-          const syncedSchedules =
-            snap?.academicData.schedules.filter(
-              (s) => s.sourceClassCode === joined.code
-            ).length || 0;
-          return {
-            ok: true,
-            className: joined.name,
-            syncedTasks,
-            syncedSchedules,
-          };
-        } catch {
-          return {
-            ok: false,
-            error: tr(
-              language,
-              `Kode kelas "${code}" belum ditemukan di Supabase Cloud. Pastikan Admin Kelas sudah membuat kode tersebut.`,
-              `Class code "${code}" was not found in Supabase Cloud. Make sure your Class Admin has created it.`
-            ),
-          };
-        }
-      }
-
-      const record = classRegistry[code];
-      if (!record) {
+      try {
+        const joined = await joinCloudClassByCode(supabase, code);
+        const snap = await refreshCloudData();
+        const syncedTasks =
+          snap?.academicData.tasks.filter(
+            (t) => t.sourceClassCode === joined.code
+          ).length || 0;
+        const syncedSchedules =
+          snap?.academicData.schedules.filter(
+            (s) => s.sourceClassCode === joined.code
+          ).length || 0;
+        return {
+          ok: true,
+          className: joined.name,
+          syncedTasks,
+          syncedSchedules,
+        };
+      } catch {
         return {
           ok: false,
           error: tr(
             language,
-            `Kode "${code || rawCode}" tidak ditemukan. Coba BISDIG-26A, UIUX-26B, atau STAT-26C.`,
-            `Code "${code || rawCode}" not found. Try BISDIG-26A, UIUX-26B, or STAT-26C.`
+            `Kode kelas "${code}" tidak ditemukan. Pastikan Admin Kelas sudah membuat kode tersebut.`,
+            `Class code "${code}" was not found. Make sure your Class Admin has created it.`
           ),
         };
       }
-
-      const updatedRecord: SharedClassRecord = {
-        ...record,
-        memberCount: record.memberCount + 1,
-      };
-      persistRegistry({ ...classRegistry, [code]: updatedRecord });
-
-      const stamp = Date.now().toString(36);
-      const nowIso = new Date().toISOString();
-      const newTasks: TaskItem[] = record.tasks.map(({ notes, ...t }, i) => ({
-        ...t,
-        description: t.description ?? notes,
-        createdAt: t.createdAt || nowIso,
-        id: `tsk_cls_${code}_${stamp}_${i}`,
-        status: "belum_mulai",
-        sourceClassCode: code,
-      }));
-      const newSchedules: ScheduleItem[] = record.schedules.map((s, i) => ({
-        ...s,
-        id: `sch_cls_${code}_${stamp}_${i}`,
-        sourceClassCode: code,
-      }));
-
-      const joinedClass: ClassRoom = {
-        id: `cls_${stamp}`,
-        code,
-        name: record.name,
-        role: record.adminUserId === currentUser.id ? "admin" : "member",
-        memberCount: updatedRecord.memberCount,
-        createdAt: nowIso,
-      };
-
-      updateAcademicData((prev) => ({
-        ...prev,
-        classes: [joinedClass, ...prev.classes],
-        tasks: [...newTasks, ...prev.tasks],
-        schedules: [...prev.schedules, ...newSchedules].sort((a, b) =>
-          a.startTime.localeCompare(b.startTime)
-        ),
-      }));
-
-      return {
-        ok: true,
-        className: record.name,
-        syncedTasks: newTasks.length,
-        syncedSchedules: newSchedules.length,
-      };
     },
-    [
-      currentUser,
-      authMode,
-      supabase,
-      refreshCloudData,
-      language,
-      classRegistry,
-      academicData.classes,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [currentUser, supabase, refreshCloudData, language, academicData.classes]
   );
 
   const leaveClassRoom = useCallback(
     (classCode: string) => {
-      if (authMode === "cloud" && supabase && currentUser) {
-        const classId = classCodeToIdRef.current[classCode];
-        setAcademicData((prev) => ({
-          ...prev,
-          classes: prev.classes.filter((c) => c.code !== classCode),
-          tasks: prev.tasks.filter((t) => t.sourceClassCode !== classCode),
-          schedules: prev.schedules.filter(
-            (s) => s.sourceClassCode !== classCode
-          ),
-        }));
-        setClassRegistry((prev) => {
-          const next = { ...prev };
-          delete next[classCode];
-          return next;
-        });
-        if (classId) {
-          void leaveCloudClassRoom(supabase, currentUser.id, classId).then(() =>
-            refreshCloudData()
-          );
-        }
-        return;
-      }
-
-      const record = classRegistry[classCode];
-      if (record) {
-        const defaults = getDefaultClassRegistry();
-        const nextCount = Math.max(0, record.memberCount - 1);
-        const nextRegistry = { ...classRegistry };
-        if (!defaults[classCode] && nextCount === 0) {
-          delete nextRegistry[classCode];
-        } else {
-          nextRegistry[classCode] = { ...record, memberCount: nextCount };
-        }
-        persistRegistry(nextRegistry);
-      }
-
-      updateAcademicData((prev) => ({
+      if (!supabase || !currentUser) return;
+      const classId = classCodeToIdRef.current[classCode];
+      setAcademicData((prev) => ({
         ...prev,
         classes: prev.classes.filter((c) => c.code !== classCode),
         tasks: prev.tasks.filter((t) => t.sourceClassCode !== classCode),
-        schedules: prev.schedules.filter((s) => s.sourceClassCode !== classCode),
+        schedules: prev.schedules.filter(
+          (s) => s.sourceClassCode !== classCode
+        ),
       }));
+      setClassRegistry((prev) => {
+        const next = { ...prev };
+        delete next[classCode];
+        return next;
+      });
+      if (classId) {
+        void leaveCloudClassRoom(supabase, currentUser.id, classId).then(() =>
+          refreshCloudData()
+        );
+      }
     },
-    [
-      authMode,
-      supabase,
-      currentUser,
-      refreshCloudData,
-      classRegistry,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [supabase, currentUser, refreshCloudData]
   );
 
   const addClassTaskAsAdmin = useCallback(
@@ -2361,105 +1678,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       classCode: string,
       task: Omit<TaskItem, "id" | "status" | "sourceClassCode" | "notes">
     ) => {
+      if (!supabase || !currentUser) return;
+      const classId = classCodeToIdRef.current[classCode];
+      if (!classId) return;
       const nowIso = new Date().toISOString();
-
-      if (authMode === "cloud" && supabase && currentUser) {
-        const classId = classCodeToIdRef.current[classCode];
-        if (!classId) return;
-        const id = generateUuid();
-        const created: TaskItem = {
-          ...task,
-          id,
-          sharedSyncId: id,
-          sourceClassCode: classCode,
-          status: "belum_mulai",
-          createdAt: nowIso,
-        };
-        setAcademicData((prev) => ({
-          ...prev,
-          tasks: [created, ...prev.tasks],
-        }));
-        void insertCloudTask(
-          supabase,
-          currentUser.id,
-          created,
-          classId,
-          "class"
-        ).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      const sharedSyncId =
-        task.sharedSyncId ||
-        `sync_tsk_${Date.now().toString(36)}_${Math.random()
-          .toString(36)
-          .slice(2, 5)}`;
-      const record = classRegistry[classCode];
-      if (record) {
-        const nextRecord: SharedClassRecord = {
-          ...record,
-          tasks: [
-            {
-              title: task.title,
-              course: task.course,
-              deadline: task.deadline,
-              description: task.description,
-              elenaUrl: task.elenaUrl,
-              sourceClassCode: classCode,
-              sharedSyncId,
-              createdAt: nowIso,
-            },
-            ...record.tasks,
-          ],
-        };
-        persistRegistry({ ...classRegistry, [classCode]: nextRecord });
-      }
-
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          const syncedTask: TaskItem = {
-            ...task,
-            sharedSyncId,
-            createdAt: nowIso,
-            id: `tsk_cls_${classCode}_${Date.now().toString(36)}_${u.id.slice(
-              -4
-            )}`,
-            status: "belum_mulai",
-            sourceClassCode: classCode,
-          };
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            tasks: [syncedTask, ...memberData.tasks],
-          });
-        }
-      }
-
-      addTask({
+      const id = generateUuid();
+      const created: TaskItem = {
         ...task,
-        sharedSyncId,
-        createdAt: nowIso,
-        status: "belum_mulai",
+        id,
+        sharedSyncId: id,
         sourceClassCode: classCode,
+        status: "belum_mulai",
+        createdAt: nowIso,
+      };
+      setAcademicData((prev) => ({
+        ...prev,
+        tasks: [created, ...prev.tasks],
+      }));
+      void insertCloudTask(
+        supabase,
+        currentUser.id,
+        created,
+        classId,
+        "class"
+      ).catch(() => {
+        void refreshCloudData();
       });
     },
-    [
-      authMode,
-      supabase,
-      currentUser,
-      refreshCloudData,
-      classRegistry,
-      users,
-      persistRegistry,
-      addTask,
-    ]
+    [supabase, currentUser, refreshCloudData]
   );
 
   const updateClassTaskAsAdmin = useCallback(
@@ -2474,159 +1720,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         elenaUrl?: string;
       }
     ) => {
+      void classCode;
       const target = academicData.tasks.find((t) => t.id === taskId);
-      if (!target) return;
+      if (!target || !supabase || !currentUser) return;
 
-      if (authMode === "cloud" && supabase && currentUser) {
-        setAcademicData((prev) => ({
-          ...prev,
-          tasks: prev.tasks.map((t) =>
-            t.id === taskId ? { ...t, ...patch } : t
-          ),
-        }));
-        void updateCloudTask(
-          supabase,
-          currentUser.id,
-          target,
-          patch,
-          true,
-          true
-        ).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      const matchesShared = (
-        item: Pick<
-          TaskItem,
-          "sharedSyncId" | "title" | "course" | "sourceClassCode"
-        >
-      ) =>
-        item.sourceClassCode === classCode &&
-        (target.sharedSyncId && item.sharedSyncId
-          ? item.sharedSyncId === target.sharedSyncId
-          : item.title === target.title && item.course === target.course);
-
-      const record = classRegistry[classCode];
-      if (record) {
-        persistRegistry({
-          ...classRegistry,
-          [classCode]: {
-            ...record,
-            tasks: record.tasks.map((t) =>
-              matchesShared(t) ? { ...t, ...patch } : t
-            ),
-          },
-        });
-      }
-
-      updateAcademicData((prev) => ({
+      setAcademicData((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) =>
           t.id === taskId ? { ...t, ...patch } : t
         ),
       }));
-
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            tasks: memberData.tasks.map((t) =>
-              matchesShared(t) ? { ...t, ...patch } : t
-            ),
-          });
-        }
-      }
+      void updateCloudTask(
+        supabase,
+        currentUser.id,
+        target,
+        patch,
+        true,
+        true
+      ).catch(() => {
+        void refreshCloudData();
+      });
     },
-    [
-      academicData.tasks,
-      authMode,
-      supabase,
-      currentUser,
-      refreshCloudData,
-      classRegistry,
-      users,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [academicData.tasks, supabase, currentUser, refreshCloudData]
   );
 
   const deleteClassTaskAsAdmin = useCallback(
     (classCode: string, taskId: string) => {
-      const target = academicData.tasks.find((t) => t.id === taskId);
-      if (!target) return;
-
-      if (authMode === "cloud" && supabase) {
-        setAcademicData((prev) => ({
-          ...prev,
-          tasks: prev.tasks.filter((t) => t.id !== taskId),
-        }));
-        void deleteCloudTask(supabase, taskId).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      const matchesShared = (
-        item: Pick<
-          TaskItem,
-          "sharedSyncId" | "title" | "course" | "sourceClassCode"
-        >
-      ) =>
-        item.sourceClassCode === classCode &&
-        (target.sharedSyncId && item.sharedSyncId
-          ? item.sharedSyncId === target.sharedSyncId
-          : item.title === target.title && item.course === target.course);
-
-      const record = classRegistry[classCode];
-      if (record) {
-        persistRegistry({
-          ...classRegistry,
-          [classCode]: {
-            ...record,
-            tasks: record.tasks.filter((t) => !matchesShared(t)),
-          },
-        });
-      }
-
-      updateAcademicData((prev) => ({
+      void classCode;
+      if (!supabase) return;
+      setAcademicData((prev) => ({
         ...prev,
         tasks: prev.tasks.filter((t) => t.id !== taskId),
       }));
-
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            tasks: memberData.tasks.filter((t) => !matchesShared(t)),
-          });
-        }
-      }
+      void deleteCloudTask(supabase, taskId).catch(() => {
+        void refreshCloudData();
+      });
     },
-    [
-      academicData.tasks,
-      authMode,
-      supabase,
-      refreshCloudData,
-      classRegistry,
-      users,
-      currentUser,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [supabase, refreshCloudData]
   );
 
   const addClassScheduleAsAdmin = useCallback(
@@ -2634,96 +1764,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       classCode: string,
       schedule: Omit<ScheduleItem, "id" | "sourceClassCode">
     ) => {
-      if (authMode === "cloud" && supabase && currentUser) {
-        const classId = classCodeToIdRef.current[classCode];
-        if (!classId) return;
-        const id = generateUuid();
-        const created: ScheduleItem = {
-          ...schedule,
-          id,
-          sharedSyncId: id,
-          sourceClassCode: classCode,
-        };
-        setAcademicData((prev) => ({
-          ...prev,
-          schedules: [...prev.schedules, created].sort((a, b) =>
-            a.startTime.localeCompare(b.startTime)
-          ),
-        }));
-        void supabase
-          .from("schedules")
-          .insert(
-            toScheduleInsertPayload(
-              currentUser.id,
-              created,
-              classCodeToIdRef.current,
-              "class"
-            )
-          )
-          .then(({ error }) => {
-            if (error) void refreshCloudData();
-          });
-        return;
-      }
-
-      const sharedSyncId =
-        schedule.sharedSyncId ||
-        `sync_sch_${Date.now().toString(36)}_${Math.random()
-          .toString(36)
-          .slice(2, 5)}`;
-      const record = classRegistry[classCode];
-      if (record) {
-        const nextRecord: SharedClassRecord = {
-          ...record,
-          schedules: [
-            ...record.schedules,
-            { ...schedule, sharedSyncId, sourceClassCode: classCode },
-          ],
-        };
-        persistRegistry({ ...classRegistry, [classCode]: nextRecord });
-      }
-
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          const syncedSchedule: ScheduleItem = {
-            ...schedule,
-            sharedSyncId,
-            id: `sch_cls_${classCode}_${Date.now().toString(36)}_${u.id.slice(
-              -4
-            )}`,
-            sourceClassCode: classCode,
-          };
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            schedules: [...memberData.schedules, syncedSchedule].sort((a, b) =>
-              a.startTime.localeCompare(b.startTime)
-            ),
-          });
-        }
-      }
-
-      addSchedule({
+      if (!supabase || !currentUser) return;
+      const classId = classCodeToIdRef.current[classCode];
+      if (!classId) return;
+      const id = generateUuid();
+      const created: ScheduleItem = {
         ...schedule,
-        sharedSyncId,
+        id,
+        sharedSyncId: id,
         sourceClassCode: classCode,
-      });
+      };
+      setAcademicData((prev) => ({
+        ...prev,
+        schedules: [...prev.schedules, created].sort((a, b) =>
+          a.startTime.localeCompare(b.startTime)
+        ),
+      }));
+      void supabase
+        .from("schedules")
+        .insert(
+          toScheduleInsertPayload(
+            currentUser.id,
+            created,
+            classCodeToIdRef.current,
+            "class"
+          )
+        )
+        .then(({ error }) => {
+          if (error) void refreshCloudData();
+        });
     },
-    [
-      authMode,
-      supabase,
-      currentUser,
-      refreshCloudData,
-      classRegistry,
-      users,
-      persistRegistry,
-      addSchedule,
-    ]
+    [supabase, currentUser, refreshCloudData]
   );
 
   const updateClassScheduleAsAdmin = useCallback(
@@ -2739,156 +1810,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         type: ScheduleItem["type"];
       }
     ) => {
-      const target = academicData.schedules.find((s) => s.id === scheduleId);
-      if (!target) return;
-
-      if (authMode === "cloud" && supabase) {
-        setAcademicData((prev) => ({
-          ...prev,
-          schedules: prev.schedules
-            .map((s) => (s.id === scheduleId ? { ...s, ...patch } : s))
-            .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-        }));
-        void updateCloudClassSchedule(supabase, scheduleId, patch).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      const matchesShared = (
-        item: Pick<
-          ScheduleItem,
-          "sharedSyncId" | "course" | "day" | "startTime" | "sourceClassCode"
-        >
-      ) =>
-        item.sourceClassCode === classCode &&
-        (target.sharedSyncId && item.sharedSyncId
-          ? item.sharedSyncId === target.sharedSyncId
-          : item.course === target.course &&
-            item.day === target.day &&
-            item.startTime === target.startTime);
-
-      const record = classRegistry[classCode];
-      if (record) {
-        persistRegistry({
-          ...classRegistry,
-          [classCode]: {
-            ...record,
-            schedules: record.schedules.map((s) =>
-              matchesShared(s) ? { ...s, ...patch } : s
-            ),
-          },
-        });
-      }
-
-      updateAcademicData((prev) => ({
+      void classCode;
+      if (!supabase) return;
+      setAcademicData((prev) => ({
         ...prev,
         schedules: prev.schedules
           .map((s) => (s.id === scheduleId ? { ...s, ...patch } : s))
           .sort((a, b) => a.startTime.localeCompare(b.startTime)),
       }));
-
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            schedules: memberData.schedules
-              .map((s) => (matchesShared(s) ? { ...s, ...patch } : s))
-              .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-          });
-        }
-      }
+      void updateCloudClassSchedule(supabase, scheduleId, patch).catch(() => {
+        void refreshCloudData();
+      });
     },
-    [
-      academicData.schedules,
-      authMode,
-      supabase,
-      refreshCloudData,
-      classRegistry,
-      users,
-      currentUser,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [supabase, refreshCloudData]
   );
 
   const deleteClassScheduleAsAdmin = useCallback(
     (classCode: string, scheduleId: string) => {
-      const target = academicData.schedules.find((s) => s.id === scheduleId);
-      if (!target) return;
-
-      if (authMode === "cloud" && supabase) {
-        setAcademicData((prev) => ({
-          ...prev,
-          schedules: prev.schedules.filter((s) => s.id !== scheduleId),
-        }));
-        void deleteCloudSchedule(supabase, scheduleId).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      const matchesShared = (
-        item: Pick<
-          ScheduleItem,
-          "sharedSyncId" | "course" | "day" | "startTime" | "sourceClassCode"
-        >
-      ) =>
-        item.sourceClassCode === classCode &&
-        (target.sharedSyncId && item.sharedSyncId
-          ? item.sharedSyncId === target.sharedSyncId
-          : item.course === target.course &&
-            item.day === target.day &&
-            item.startTime === target.startTime);
-
-      const record = classRegistry[classCode];
-      if (record) {
-        persistRegistry({
-          ...classRegistry,
-          [classCode]: {
-            ...record,
-            schedules: record.schedules.filter((s) => !matchesShared(s)),
-          },
-        });
-      }
-
-      updateAcademicData((prev) => ({
+      void classCode;
+      if (!supabase) return;
+      setAcademicData((prev) => ({
         ...prev,
         schedules: prev.schedules.filter((s) => s.id !== scheduleId),
       }));
-
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (memberData?.classes?.some((c) => c.code === classCode)) {
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            schedules: memberData.schedules.filter((s) => !matchesShared(s)),
-          });
-        }
-      }
+      void deleteCloudSchedule(supabase, scheduleId).catch(() => {
+        void refreshCloudData();
+      });
     },
-    [
-      academicData.schedules,
-      authMode,
-      supabase,
-      refreshCloudData,
-      classRegistry,
-      users,
-      currentUser,
-      persistRegistry,
-      updateAcademicData,
-    ]
+    [supabase, refreshCloudData]
   );
 
   const addClassAnnouncementAsAdmin = useCallback(
@@ -2897,12 +1846,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       input: { title: string; message: string; priority: "info" | "penting" }
     ) => {
       const record = classRegistry[classCode];
-      if (!record || !currentUser) return;
+      if (!record || !currentUser || !supabase) return;
 
-      const id =
-        authMode === "cloud"
-          ? generateUuid()
-          : `ann_${Date.now().toString(36)}`;
+      const id = generateUuid();
       const newAnn: ClassAnnouncement = {
         id,
         classCode,
@@ -2919,38 +1865,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         announcements: [newAnn, ...(record.announcements || [])],
       };
 
-      if (authMode === "cloud" && supabase) {
-        setClassRegistry((prev) => ({ ...prev, [classCode]: nextRecord }));
-        const classId = classCodeToIdRef.current[classCode];
-        if (classId) {
-          void insertCloudAnnouncement(
-            supabase,
-            currentUser.id,
-            classId,
-            currentUser.name,
-            {
-              id,
-              title: newAnn.title,
-              message: newAnn.message,
-              priority: newAnn.priority,
-            }
-          ).catch(() => {
-            void refreshCloudData();
-          });
-        }
-        return;
+      setClassRegistry((prev) => ({ ...prev, [classCode]: nextRecord }));
+      const classId = classCodeToIdRef.current[classCode];
+      if (classId) {
+        void insertCloudAnnouncement(
+          supabase,
+          currentUser.id,
+          classId,
+          currentUser.name,
+          {
+            id,
+            title: newAnn.title,
+            message: newAnn.message,
+            priority: newAnn.priority,
+          }
+        ).catch(() => {
+          void refreshCloudData();
+        });
       }
-
-      persistRegistry({ ...classRegistry, [classCode]: nextRecord });
     },
-    [
-      classRegistry,
-      currentUser,
-      authMode,
-      supabase,
-      refreshCloudData,
-      persistRegistry,
-    ]
+    [classRegistry, currentUser, supabase, refreshCloudData]
   );
 
   const updateClassAnnouncementAsAdmin = useCallback(
@@ -2960,7 +1894,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       patch: { title: string; message: string; priority: "info" | "penting" }
     ) => {
       const record = classRegistry[classCode];
-      if (!record) return;
+      if (!record || !supabase) return;
       const nextRecord: SharedClassRecord = {
         ...record,
         announcements: (record.announcements || []).map((a) =>
@@ -2975,27 +1909,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
       };
 
-      if (authMode === "cloud" && supabase) {
-        setClassRegistry((prev) => ({ ...prev, [classCode]: nextRecord }));
-        void updateCloudAnnouncement(supabase, announcementId, {
-          title: patch.title.trim(),
-          message: patch.message.trim(),
-          priority: patch.priority,
-        }).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      persistRegistry({ ...classRegistry, [classCode]: nextRecord });
+      setClassRegistry((prev) => ({ ...prev, [classCode]: nextRecord }));
+      void updateCloudAnnouncement(supabase, announcementId, {
+        title: patch.title.trim(),
+        message: patch.message.trim(),
+        priority: patch.priority,
+      }).catch(() => {
+        void refreshCloudData();
+      });
     },
-    [classRegistry, authMode, supabase, refreshCloudData, persistRegistry]
+    [classRegistry, supabase, refreshCloudData]
   );
 
   const deleteClassAnnouncementAsAdmin = useCallback(
     (classCode: string, announcementId: string) => {
       const record = classRegistry[classCode];
-      if (!record) return;
+      if (!record || !supabase) return;
       const nextRecord: SharedClassRecord = {
         ...record,
         announcements: (record.announcements || []).filter(
@@ -3003,17 +1932,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
       };
 
-      if (authMode === "cloud" && supabase) {
-        setClassRegistry((prev) => ({ ...prev, [classCode]: nextRecord }));
-        void deleteCloudAnnouncement(supabase, announcementId).catch(() => {
-          void refreshCloudData();
-        });
-        return;
-      }
-
-      persistRegistry({ ...classRegistry, [classCode]: nextRecord });
+      setClassRegistry((prev) => ({ ...prev, [classCode]: nextRecord }));
+      void deleteCloudAnnouncement(supabase, announcementId).catch(() => {
+        void refreshCloudData();
+      });
     },
-    [classRegistry, authMode, supabase, refreshCloudData, persistRegistry]
+    [classRegistry, supabase, refreshCloudData]
   );
 
   const myClassAnnouncements: ClassAnnouncement[] = academicData.classes
@@ -3072,43 +1996,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return Math.round((doneCount / subtasks.length) * 100);
   };
 
-  const syncSharedGroupLocal = useCallback(
-    (updatedGroup: StudyGroup) => {
-      if (updatedGroup.code) {
-        persistGroupRegistry({
-          ...groupRegistry,
-          [updatedGroup.code]: updatedGroup,
-        });
-      }
-      for (const u of users) {
-        if (u.id === currentUser?.id) continue;
-        const memberKey = `${STORAGE_KEYS.USER_DATA_PREFIX}${u.id}`;
-        const memberData = safeReadJSON<UserAcademicData | null>(
-          memberKey,
-          null
-        );
-        if (
-          memberData?.groups?.some(
-            (g) =>
-              g.id === updatedGroup.id ||
-              (Boolean(updatedGroup.code) && g.code === updatedGroup.code)
-          )
-        ) {
-          safeWriteJSON(memberKey, {
-            ...memberData,
-            groups: memberData.groups.map((g) =>
-              g.id === updatedGroup.id ||
-              (Boolean(updatedGroup.code) && g.code === updatedGroup.code)
-                ? { ...updatedGroup, id: g.id }
-                : g
-            ),
-          });
-        }
-      }
-    },
-    [groupRegistry, users, currentUser, persistGroupRegistry]
-  );
-
   const addStudyGroup = useCallback(
     async (input: {
       name: string;
@@ -3123,6 +2010,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       code?: string;
       groupId?: string;
     }> => {
+      if (!currentUser || !supabase) {
+        return {
+          ok: false,
+          error: tr(
+            language,
+            "Harap masuk terlebih dahulu.",
+            "Please sign in first."
+          ),
+        };
+      }
       const name = input.name.trim();
       const course = input.course.trim();
       if (!name || !course) {
@@ -3160,82 +2057,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (authMode === "cloud" && supabase && currentUser) {
-        const groupId = generateUuid();
-        try {
-          await createCloudStudyGroup(supabase, currentUser.id, {
-            id: groupId,
-            name,
-            course,
-            code,
-            memberCount: Math.max(2, input.memberCount),
-            workspaceUrl: input.workspaceUrl?.trim() || undefined,
-            notes: input.notes?.trim() || undefined,
-          });
-          await refreshCloudData();
-          return { ok: true, code, groupId };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "";
-          const isDup = /duplicate|unique|23505/i.test(msg);
-          return {
-            ok: false,
-            error: isDup
-              ? tr(
-                  language,
-                  `Kode kelompok ${code} sudah dipakai. Pilih kode lain ya.`,
-                  `Group code ${code} is already taken. Please pick another code.`
-                )
-              : msg ||
-                tr(
-                  language,
-                  "Gagal membuat kelompok.",
-                  "Failed to create study group."
-                ),
-          };
-        }
-      }
-
-      if (groupRegistry[code]) {
+      const groupId = generateUuid();
+      try {
+        await createCloudStudyGroup(supabase, currentUser.id, {
+          id: groupId,
+          name,
+          course,
+          code,
+          memberCount: Math.max(2, input.memberCount),
+          workspaceUrl: input.workspaceUrl?.trim() || undefined,
+          notes: input.notes?.trim() || undefined,
+        });
+        await refreshCloudData();
+        return { ok: true, code, groupId };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        const isDup = /duplicate|unique|23505/i.test(msg);
         return {
           ok: false,
-          error: tr(
-            language,
-            `Kode kelompok ${code} sudah dipakai. Pilih kode lain ya.`,
-            `Group code ${code} is already taken. Please pick another code.`
-          ),
+          error: isDup
+            ? tr(
+                language,
+                `Kode kelompok ${code} sudah dipakai. Pilih kode lain ya.`,
+                `Group code ${code} is already taken. Please pick another code.`
+              )
+            : msg ||
+              tr(
+                language,
+                "Gagal membuat kelompok.",
+                "Failed to create study group."
+              ),
         };
       }
-
-      const initial = (currentUser?.name || "Z").charAt(0).toUpperCase();
-      const newGroup: StudyGroup = {
-        id: `grp_${Date.now().toString(36)}`,
-        code,
-        name,
-        course,
-        memberCount: Math.max(2, input.memberCount),
-        memberInitials: [initial, "N", "A"],
-        progress: 0,
-        workspaceUrl: input.workspaceUrl?.trim() || undefined,
-        notes: input.notes?.trim() || undefined,
-        subtasks: [],
-      };
-      persistGroupRegistry({ ...groupRegistry, [code]: newGroup });
-      updateAcademicData((prev) => ({
-        ...prev,
-        groups: [newGroup, ...prev.groups],
-      }));
-      return { ok: true, code, groupId: newGroup.id };
     },
-    [
-      currentUser,
-      authMode,
-      supabase,
-      refreshCloudData,
-      language,
-      groupRegistry,
-      persistGroupRegistry,
-      updateAcademicData,
-    ]
+    [currentUser, supabase, refreshCloudData, language, groupRegistry]
   );
 
   const joinStudyGroupByCode = useCallback(
@@ -3248,7 +2103,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       groupId?: string;
       code?: string;
     }> => {
-      if (!currentUser) {
+      if (!currentUser || !supabase) {
         return {
           ok: false,
           error: tr(
@@ -3282,69 +2137,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      if (authMode === "cloud" && supabase) {
-        try {
-          const joined = await joinCloudStudyGroupByCode(supabase, code);
-          await refreshCloudData();
-          return {
-            ok: true,
-            groupName: joined.name,
-            groupId: joined.id,
-            code: joined.invite_code || code,
-          };
-        } catch {
-          return {
-            ok: false,
-            error: tr(
-              language,
-              `Kode kelompok "${code}" belum ditemukan di Supabase Cloud.`,
-              `Group code "${code}" was not found in Supabase Cloud.`
-            ),
-          };
-        }
-      }
-
-      const record = groupRegistry[code];
-      if (!record) {
+      try {
+        const joined = await joinCloudStudyGroupByCode(supabase, code);
+        await refreshCloudData();
+        return {
+          ok: true,
+          groupName: joined.name,
+          groupId: joined.id,
+          code: joined.invite_code || code,
+        };
+      } catch {
         return {
           ok: false,
           error: tr(
             language,
-            `Kode kelompok "${code || rawCode}" tidak ditemukan. Coba GRP-BMC4, GRP-MVP1, atau GRP-STAT2.`,
-            `Group code "${code || rawCode}" not found. Try GRP-BMC4, GRP-MVP1, or GRP-STAT2.`
+            `Kode kelompok "${code}" tidak ditemukan.`,
+            `Group code "${code}" was not found.`
           ),
         };
       }
-
-      const joined: StudyGroup = {
-        ...record,
-        id: `grp_join_${Date.now().toString(36)}`,
-        code,
-        memberCount: record.memberCount + 1,
-      };
-      syncSharedGroupLocal(joined);
-      updateAcademicData((prev) => ({
-        ...prev,
-        groups: [joined, ...prev.groups],
-      }));
-      return {
-        ok: true,
-        groupName: joined.name,
-        groupId: joined.id,
-        code,
-      };
     },
-    [
-      currentUser,
-      authMode,
-      supabase,
-      refreshCloudData,
-      language,
-      groupRegistry,
-      academicData.groups,
-      syncSharedGroupLocal,
-      updateAcademicData,
-    ]
+    [currentUser, supabase, refreshCloudData, language, academicData.groups]
   );
 
   const updateStudyGroup = useCallback(
@@ -3359,48 +2172,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     ) => {
       let synced: StudyGroup | null = null;
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            const updated: StudyGroup = {
-              ...g,
-              name:
-                patch.name !== undefined
-                  ? patch.name.trim() || g.name
-                  : g.name,
-              course:
-                patch.course !== undefined
-                  ? patch.course.trim() || g.course
-                  : g.course,
-              memberCount:
-                patch.memberCount !== undefined
-                  ? Math.max(2, patch.memberCount)
-                  : g.memberCount,
-              workspaceUrl:
-                patch.workspaceUrl !== undefined
-                  ? patch.workspaceUrl.trim() || undefined
-                  : g.workspaceUrl,
-              notes:
-                patch.notes !== undefined
-                  ? patch.notes.trim() || undefined
-                  : g.notes,
-            };
-            synced = updated;
-            return updated;
-          }),
-        };
-        if (authMode !== "cloud" && currentUser) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const updated: StudyGroup = {
+            ...g,
+            name:
+              patch.name !== undefined
+                ? patch.name.trim() || g.name
+                : g.name,
+            course:
+              patch.course !== undefined
+                ? patch.course.trim() || g.course
+                : g.course,
+            memberCount:
+              patch.memberCount !== undefined
+                ? Math.max(2, patch.memberCount)
+                : g.memberCount,
+            workspaceUrl:
+              patch.workspaceUrl !== undefined
+                ? patch.workspaceUrl.trim() || undefined
+                : g.workspaceUrl,
+            notes:
+              patch.notes !== undefined
+                ? patch.notes.trim() || undefined
+                : g.notes,
+          };
+          synced = updated;
+          return updated;
+        }),
+      }));
 
-      if (authMode === "cloud" && supabase && synced) {
+      if (supabase && synced) {
         const s = synced as StudyGroup;
         void updateCloudStudyGroup(supabase, groupId, {
           name: s.name,
@@ -3411,11 +2215,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {
           void refreshCloudData();
         });
-        return;
       }
-      if (synced) syncSharedGroupLocal(synced);
     },
-    [authMode, supabase, currentUser, refreshCloudData, syncSharedGroupLocal]
+    [supabase, refreshCloudData]
   );
 
   const addStudyGroupSubtask = useCallback(
@@ -3432,31 +2234,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         done: false,
       };
 
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            const subtasks = [...(g.subtasks || []), newSubtask];
-            const updated: StudyGroup = {
-              ...g,
-              subtasks,
-              progress: computeProgressFromSubtasks(subtasks, g.progress),
-            };
-            synced = updated;
-            return updated;
-          }),
-        };
-        if (authMode !== "cloud" && currentUser) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const subtasks = [...(g.subtasks || []), newSubtask];
+          const updated: StudyGroup = {
+            ...g,
+            subtasks,
+            progress: computeProgressFromSubtasks(subtasks, g.progress),
+          };
+          synced = updated;
+          return updated;
+        }),
+      }));
 
-      if (authMode === "cloud" && supabase && synced) {
+      if (supabase && synced) {
         const s = synced as StudyGroup;
         void updateCloudStudyGroup(supabase, groupId, {
           subtasks: s.subtasks || [],
@@ -3464,43 +2257,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {
           void refreshCloudData();
         });
-        return;
       }
-      if (synced) syncSharedGroupLocal(synced);
     },
-    [authMode, supabase, currentUser, refreshCloudData, syncSharedGroupLocal]
+    [supabase, refreshCloudData]
   );
 
   const toggleStudyGroupSubtask = useCallback(
     (groupId: string, subtaskId: string) => {
       let synced: StudyGroup | null = null;
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            const subtasks = (g.subtasks || []).map((s) =>
-              s.id === subtaskId ? { ...s, done: !s.done } : s
-            );
-            const updated: StudyGroup = {
-              ...g,
-              subtasks,
-              progress: computeProgressFromSubtasks(subtasks, g.progress),
-            };
-            synced = updated;
-            return updated;
-          }),
-        };
-        if (authMode !== "cloud" && currentUser) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`,
-            next
+      setAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const subtasks = (g.subtasks || []).map((s) =>
+            s.id === subtaskId ? { ...s, done: !s.done } : s
           );
-        }
-        return next;
-      });
+          const updated: StudyGroup = {
+            ...g,
+            subtasks,
+            progress: computeProgressFromSubtasks(subtasks, g.progress),
+          };
+          synced = updated;
+          return updated;
+        }),
+      }));
 
-      if (authMode === "cloud" && supabase && synced) {
+      if (supabase && synced) {
         const s = synced as StudyGroup;
         void updateCloudStudyGroup(supabase, groupId, {
           subtasks: s.subtasks || [],
@@ -3508,43 +2290,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {
           void refreshCloudData();
         });
-        return;
       }
-      if (synced) syncSharedGroupLocal(synced);
     },
-    [authMode, supabase, currentUser, refreshCloudData, syncSharedGroupLocal]
+    [supabase, refreshCloudData]
   );
 
   const deleteStudyGroupSubtask = useCallback(
     (groupId: string, subtaskId: string) => {
       let synced: StudyGroup | null = null;
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            const subtasks = (g.subtasks || []).filter(
-              (s) => s.id !== subtaskId
-            );
-            const updated: StudyGroup = {
-              ...g,
-              subtasks,
-              progress: computeProgressFromSubtasks(subtasks, g.progress),
-            };
-            synced = updated;
-            return updated;
-          }),
-        };
-        if (authMode !== "cloud" && currentUser) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`,
-            next
+      setAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId) return g;
+          const subtasks = (g.subtasks || []).filter(
+            (s) => s.id !== subtaskId
           );
-        }
-        return next;
-      });
+          const updated: StudyGroup = {
+            ...g,
+            subtasks,
+            progress: computeProgressFromSubtasks(subtasks, g.progress),
+          };
+          synced = updated;
+          return updated;
+        }),
+      }));
 
-      if (authMode === "cloud" && supabase && synced) {
+      if (supabase && synced) {
         const s = synced as StudyGroup;
         void updateCloudStudyGroup(supabase, groupId, {
           subtasks: s.subtasks || [],
@@ -3552,111 +2323,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => {
           void refreshCloudData();
         });
-        return;
       }
-      if (synced) syncSharedGroupLocal(synced);
     },
-    [authMode, supabase, currentUser, refreshCloudData, syncSharedGroupLocal]
+    [supabase, refreshCloudData]
   );
 
   const updateStudyGroupProgress = useCallback(
     (groupId: string, progress: number) => {
-      let synced: StudyGroup | null = null;
       const clamped = Math.max(0, Math.min(100, progress));
-      setAcademicData((prev) => {
-        const next = {
-          ...prev,
-          groups: prev.groups.map((g) => {
-            if (g.id !== groupId) return g;
-            const updated: StudyGroup = { ...g, progress: clamped };
-            synced = updated;
-            return updated;
-          }),
-        };
-        if (authMode !== "cloud" && currentUser) {
-          safeWriteJSON(
-            `${STORAGE_KEYS.USER_DATA_PREFIX}${currentUser.id}`,
-            next
-          );
-        }
-        return next;
-      });
+      setAcademicData((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) =>
+          g.id === groupId ? { ...g, progress: clamped } : g
+        ),
+      }));
 
-      if (authMode === "cloud" && supabase) {
+      if (supabase) {
         void updateCloudStudyGroup(supabase, groupId, {
           progress: clamped,
         }).catch(() => {
           void refreshCloudData();
         });
-        return;
       }
-      if (synced) syncSharedGroupLocal(synced);
     },
-    [authMode, supabase, currentUser, refreshCloudData, syncSharedGroupLocal]
+    [supabase, refreshCloudData]
   );
 
   const deleteStudyGroup = useCallback(
     (groupId: string) => {
-      if (authMode === "cloud" && supabase && currentUser) {
-        setAcademicData((prev) => ({
-          ...prev,
-          groups: prev.groups.filter((g) => g.id !== groupId),
-        }));
-        void deleteOrLeaveCloudStudyGroup(
-          supabase,
-          currentUser.id,
-          groupId
-        ).then(() => refreshCloudData());
-        return;
-      }
-
-      const target = academicData.groups.find((g) => g.id === groupId);
-      if (target?.code && groupRegistry[target.code]) {
-        const defaultGroups = getDefaultGroupRegistry();
-        const rec = groupRegistry[target.code];
-        const nextCount = Math.max(0, rec.memberCount - 1);
-        const nextGroups = { ...groupRegistry };
-        if (!defaultGroups[target.code] && nextCount === 0) {
-          delete nextGroups[target.code];
-        } else {
-          nextGroups[target.code] = { ...rec, memberCount: nextCount };
-        }
-        persistGroupRegistry(nextGroups);
-      }
-      updateAcademicData((prev) => ({
+      if (!supabase || !currentUser) return;
+      setAcademicData((prev) => ({
         ...prev,
         groups: prev.groups.filter((g) => g.id !== groupId),
       }));
+      void deleteOrLeaveCloudStudyGroup(
+        supabase,
+        currentUser.id,
+        groupId
+      ).then(() => refreshCloudData());
     },
-    [
-      authMode,
-      supabase,
-      currentUser,
-      refreshCloudData,
-      academicData.groups,
-      groupRegistry,
-      persistGroupRegistry,
-      updateAcademicData,
-    ]
+    [supabase, currentUser, refreshCloudData]
   );
 
-  /* ---------- Authentication (Hybrid Demo Sandbox + Supabase Cloud) ---------- */
-
-  const checkEmailExists = useCallback((email: string) => {
-    const normalized = normalizeEmail(email);
-    return normalized === normalizeEmail(DEMO_USER_ACCOUNT.email);
-  }, []);
-
-  const loginWithDemoAccount = useCallback((): AuthResult => {
-    if (supabase && authModeRef.current === "cloud") {
-      void supabase.auth.signOut({ scope: "local" }).catch(() => {});
-    }
-    const demo =
-      users.find((u) => u.id === DEMO_USER_ID) || DEMO_USER_ACCOUNT;
-    markIntroSeen();
-    activateLocalUserSession(demo, false);
-    return { ok: true };
-  }, [supabase, users, markIntroSeen, activateLocalUserSession]);
+  /* ---------- Authentication (Supabase Cloud) ---------- */
 
   const loginWithEmail = useCallback(
     async (email: string, password: string): Promise<AuthResult> => {
@@ -3673,105 +2382,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      // 1. Check Exhibition Demo Account (Zidan) first -> runs in safe Local Sandbox!
-      if (
-        normalized === normalizeEmail(DEMO_USER_ACCOUNT.email) ||
-        normalized === "zidan"
-      ) {
-        const demo =
-          users.find((u) => u.id === DEMO_USER_ID) || DEMO_USER_ACCOUNT;
-        if (demo.passwordHash !== hashPasswordLocal(password)) {
-          return {
-            ok: false,
-            code: "WRONG_PASSWORD",
-            error: tr(
-              language,
-              "Kata sandi akun Demo adalah demo123.",
-              "The Demo account password is demo123."
-            ),
-          };
-        }
-        return loginWithDemoAccount();
-      }
-
-      // 2. Supabase Cloud Authentication
-      if (supabase) {
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem(STORAGE_KEYS.SESSION);
-        }
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: normalized,
-          password,
-        });
-
-        if (error || !data.user) {
-          const msg = (error?.message || "").toLowerCase();
-          if (msg.includes("email not confirmed")) {
-            return {
-              ok: false,
-              code: "EMAIL_CONFIRM_REQUIRED",
-              error: tr(
-                language,
-                "Email belum diverifikasi. Silakan cek kotak masuk emailmu dan klik tautan aktivasi.",
-                "Email is not verified yet. Please check your inbox and click the confirmation link."
-              ),
-            };
-          }
-          return {
-            ok: false,
-            code: "WRONG_PASSWORD",
-            error: tr(
-              language,
-              "Email atau kata sandi belum sesuai, atau akun belum terdaftar.",
-              "Incorrect email or password, or account is not registered yet."
-            ),
-          };
-        }
-
-        const snap = await fetchCloudSnapshot(supabase, data.user);
-        applyCloudSnapshot(snap, true);
-        return { ok: true };
-      }
-
-      // Fallback if Supabase env is absent
-      const found = users.find(
-        (u) =>
-          normalizeEmail(u.email) === normalized ||
-          u.name.trim().toLowerCase() === normalized
-      );
-      if (!found) {
+      if (!supabase) {
         return {
           ok: false,
-          code: "EMAIL_NOT_FOUND",
           error: tr(
             language,
-            "Email belum terdaftar. Yuk buat akun baru dulu!",
-            "This email isn't registered yet. Let's create a new account!"
+            "Konfigurasi Supabase belum aktif.",
+            "Supabase is not configured."
           ),
         };
       }
-      if (found.passwordHash !== hashPasswordLocal(password)) {
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalized,
+        password,
+      });
+
+      if (error || !data.user) {
+        const msg = (error?.message || "").toLowerCase();
+        if (msg.includes("email not confirmed")) {
+          return {
+            ok: false,
+            code: "EMAIL_CONFIRM_REQUIRED",
+            error: tr(
+              language,
+              "Email belum diverifikasi. Silakan cek kotak masuk emailmu dan klik tautan aktivasi.",
+              "Email is not verified yet. Please check your inbox and click the confirmation link."
+            ),
+          };
+        }
         return {
           ok: false,
           code: "WRONG_PASSWORD",
           error: tr(
             language,
-            "Kata sandi belum sesuai. Coba periksa kembali ya.",
-            "Incorrect password. Please check and try again."
+            "Email atau kata sandi belum sesuai, atau akun belum terdaftar.",
+            "Incorrect email or password, or account is not registered yet."
           ),
         };
       }
-      activateLocalUserSession(found, false);
+
+      const snap = await fetchCloudSnapshot(supabase, data.user);
+      applyCloudSnapshot(snap, true);
       return { ok: true };
     },
-    [
-      language,
-      users,
-      loginWithDemoAccount,
-      supabase,
-      applyCloudSnapshot,
-      activateLocalUserSession,
-    ]
+    [language, supabase, applyCloudSnapshot]
   );
 
   const registerWithEmail = useCallback(
@@ -3817,14 +2472,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ),
         };
       }
-      if (normalized === normalizeEmail(DEMO_USER_ACCOUNT.email)) {
+      if (!supabase) {
         return {
           ok: false,
-          code: "EMAIL_EXISTS",
           error: tr(
             language,
-            "Email ini digunakan untuk Akun Demo Pameran. Yuk langsung masuk!",
-            "This email belongs to the Exhibition Demo Account. Log in directly!"
+            "Konfigurasi Supabase belum aktif.",
+            "Supabase is not configured."
           ),
         };
       }
@@ -3832,51 +2486,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const major = input.major?.trim() || "Bisnis Digital";
       const semester = input.semester || 3;
 
-      if (supabase) {
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem(STORAGE_KEYS.SESSION);
-        }
-        const redirectTo =
-          typeof window !== "undefined"
-            ? `${window.location.origin}/auth/callback`
-            : undefined;
+      const redirectTo =
+        typeof window !== "undefined"
+          ? `${window.location.origin}/auth/callback`
+          : undefined;
 
-        const { data, error } = await supabase.auth.signUp({
-          email: normalized,
-          password: input.password,
-          options: {
-            emailRedirectTo: redirectTo,
-            data: {
-              full_name: name,
-              major,
-              semester,
-              privacy_accepted: true,
-            },
+      const { data, error } = await supabase.auth.signUp({
+        email: normalized,
+        password: input.password,
+        options: {
+          emailRedirectTo: redirectTo,
+          data: {
+            full_name: name,
+            major,
+            semester,
+            privacy_accepted: true,
           },
-        });
+        },
+      });
 
-        if (error) {
-          const msg = error.message.toLowerCase();
-          if (msg.includes("already registered") || msg.includes("exists")) {
-            return {
-              ok: false,
-              code: "EMAIL_EXISTS",
-              error: tr(
-                language,
-                "Email ini sudah terdaftar. Yuk langsung masuk ke akunmu!",
-                "This email is already registered. Let's sign in to your account!"
-              ),
-            };
-          }
-          return { ok: false, error: error.message };
-        }
-
-        // Supabase returns empty identities array when email already exists and obfuscation is on
-        if (
-          data.user &&
-          Array.isArray(data.user.identities) &&
-          data.user.identities.length === 0
-        ) {
+      if (error) {
+        const msg = error.message.toLowerCase();
+        if (msg.includes("already registered") || msg.includes("exists")) {
           return {
             ok: false,
             code: "EMAIL_EXISTS",
@@ -3887,57 +2518,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ),
           };
         }
+        return { ok: false, error: error.message };
+      }
 
-        if (data.session && data.user) {
-          await updateCloudUserPrefs(supabase, data.user.id, {
-            onboardingCompleted: true,
-          });
-          const snap = await fetchCloudSnapshot(supabase, data.user);
-          applyCloudSnapshot(snap, true);
-          return { ok: true };
-        }
-
-        // Email confirmation is enabled on Supabase project
-        setPrefilledEmail(normalized);
+      // Supabase returns empty identities array when email already exists and obfuscation is on
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
         return {
           ok: false,
-          code: "EMAIL_CONFIRM_REQUIRED",
-          notice: tr(
+          code: "EMAIL_EXISTS",
+          error: tr(
             language,
-            "Akun berhasil dibuat! Silakan cek kotak masuk emailmu dan klik tautan verifikasi untuk mulai masuk.",
-            "Account created! Please check your email inbox and click the verification link to sign in."
+            "Email ini sudah terdaftar. Yuk langsung masuk ke akunmu!",
+            "This email is already registered. Let's sign in to your account!"
           ),
         };
       }
 
-      // Local fallback when Supabase env is absent
-      const newUser: UserAccount = {
-        id: `usr_${Date.now().toString(36)}`,
-        name,
-        email: normalized,
-        major,
-        semester,
-        passwordHash: hashPasswordLocal(input.password),
-        authProvider: "email",
-        waReminderEnabled: false,
-        privacyAccepted: true,
-        createdAt: new Date().toISOString(),
+      if (data.session && data.user) {
+        await updateCloudUserPrefs(supabase, data.user.id, {
+          onboardingCompleted: true,
+        });
+        const snap = await fetchCloudSnapshot(supabase, data.user);
+        applyCloudSnapshot(snap, true);
+        return { ok: true };
+      }
+
+      setPrefilledEmail(normalized);
+      return {
+        ok: false,
+        code: "EMAIL_CONFIRM_REQUIRED",
+        notice: tr(
+          language,
+          "Akun berhasil dibuat! Silakan cek kotak masuk emailmu dan klik tautan verifikasi untuk mulai masuk.",
+          "Account created! Please check your email inbox and click the verification link to sign in."
+        ),
       };
-      const nextUsers = [...users, newUser];
-      setUsers(nextUsers);
-      safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
-      markIntroSeen();
-      activateLocalUserSession(newUser, true);
-      return { ok: true };
     },
-    [
-      language,
-      supabase,
-      applyCloudSnapshot,
-      users,
-      markIntroSeen,
-      activateLocalUserSession,
-    ]
+    [language, supabase, applyCloudSnapshot]
   );
 
   const loginWithGoogleOAuth = useCallback(async (): Promise<AuthResult> => {
@@ -3950,9 +2571,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           "Supabase is not configured."
         ),
       };
-    }
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(STORAGE_KEYS.SESSION);
     }
     safeWriteJSON(STORAGE_KEYS.INTRO_SEEN, true);
     const redirectTo =
@@ -3991,16 +2609,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             language,
             "Masukkan alamat email yang valid.",
             "Please enter a valid email address."
-          ),
-        };
-      }
-      if (normalized === normalizeEmail(DEMO_USER_ACCOUNT.email)) {
-        return {
-          ok: true,
-          notice: tr(
-            language,
-            "Akun Demo Pameran (Zidan) selalu memakai kata sandi: demo123",
-            "The Exhibition Demo Account (Zidan) always uses password: demo123"
           ),
         };
       }
@@ -4081,167 +2689,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [supabase, language, applyCloudSnapshot]
   );
 
-  const resetLocalPassword = useCallback(
-    (email: string, newPassword: string): AuthResult => {
-      const normalized = normalizeEmail(email);
-      if (newPassword.length < 6) {
-        return {
-          ok: false,
-          code: "INVALID_INPUT",
-          error: tr(
-            language,
-            "Kata sandi baru minimal 6 karakter.",
-            "New password must be at least 6 characters."
-          ),
-        };
-      }
-      const idx = users.findIndex((u) => normalizeEmail(u.email) === normalized);
-      if (idx === -1) {
-        return {
-          ok: false,
-          code: "EMAIL_NOT_FOUND",
-          error: tr(
-            language,
-            "Email tidak ditemukan di perangkat ini.",
-            "Email not found on this device."
-          ),
-        };
-      }
-
-      const nextUsers = [...users];
-      nextUsers[idx] = {
-        ...nextUsers[idx],
-        passwordHash: hashPasswordLocal(newPassword),
-      };
-      setUsers(nextUsers);
-      safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
-      return { ok: true };
-    },
-    [users, language]
-  );
-
-  const loginWithGoogleSim = useCallback(
-    (
-      input:
-        | { mode: "demo" }
-        | { mode: "custom"; name: string; email: string }
-    ): AuthResult => {
-      if (input.mode === "demo") {
-        return loginWithDemoAccount();
-      }
-
-      const normalized = normalizeEmail(input.email);
-      const name = input.name.trim();
-      if (!name || !normalized.includes("@")) {
-        return {
-          ok: false,
-          code: "INVALID_INPUT",
-          error: tr(
-            language,
-            "Masukkan nama dan email Google yang valid.",
-            "Please enter a valid name and Google email."
-          ),
-        };
-      }
-
-      const existing = users.find((u) => normalizeEmail(u.email) === normalized);
-      if (existing) {
-        markIntroSeen();
-        activateLocalUserSession(existing, false);
-        return { ok: true };
-      }
-
-      const newUser: UserAccount = {
-        id: `usr_g_${Date.now().toString(36)}`,
-        name,
-        email: normalized,
-        major: "Bisnis Digital",
-        semester: 3,
-        passwordHash: hashPasswordLocal(`google_sim_${Date.now()}`),
-        authProvider: "google_sim",
-        waReminderEnabled: false,
-        privacyAccepted: true,
-        createdAt: new Date().toISOString(),
-      };
-      const nextUsers = [...users, newUser];
-      setUsers(nextUsers);
-      safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
-      markIntroSeen();
-      activateLocalUserSession(newUser, true);
-      return { ok: true };
-    },
-    [
-      loginWithDemoAccount,
-      users,
-      language,
-      markIntroSeen,
-      activateLocalUserSession,
-    ]
-  );
-
-  const loginWithWhatsAppSim = useCallback(
-    (input: { name: string; waNumber: string }): AuthResult => {
-      if (supabase && authModeRef.current === "cloud") {
-        void supabase.auth.signOut({ scope: "local" }).catch(() => {});
-      }
-      const name = input.name.trim();
-      const cleanedWa = input.waNumber.replace(/[^0-9+]/g, "");
-      if (!name || cleanedWa.length < 9) {
-        return {
-          ok: false,
-          code: "INVALID_INPUT",
-          error: tr(
-            language,
-            "Masukkan nama dan nomor WhatsApp yang valid.",
-            "Please enter a valid name and WhatsApp number."
-          ),
-        };
-      }
-
-      const existing = users.find((u) => u.waNumber === cleanedWa);
-      if (existing) {
-        markIntroSeen();
-        activateLocalUserSession(existing, false);
-        return { ok: true };
-      }
-
-      const pseudoEmail = `wa_${cleanedWa.slice(-8)}@jadwalin.local`;
-      const newUser: UserAccount = {
-        id: `usr_wa_${Date.now().toString(36)}`,
-        name,
-        email: pseudoEmail,
-        major: "Bisnis Digital",
-        semester: 3,
-        passwordHash: hashPasswordLocal(`wa_sim_${cleanedWa}`),
-        authProvider: "whatsapp_sim",
-        waNumber: cleanedWa,
-        waReminderEnabled: true,
-        privacyAccepted: true,
-        createdAt: new Date().toISOString(),
-      };
-      const nextUsers = [...users, newUser];
-      setUsers(nextUsers);
-      safeWriteJSON(STORAGE_KEYS.USERS, nextUsers);
-      markIntroSeen();
-      activateLocalUserSession(newUser, true);
-      return { ok: true };
-    },
-    [supabase, users, language, markIntroSeen, activateLocalUserSession]
-  );
-
   const logout = useCallback(async () => {
-    if (supabase && authModeRef.current === "cloud") {
+    if (supabase) {
       await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-    }
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(STORAGE_KEYS.SESSION);
     }
     setAuthMode(null);
     authModeRef.current = null;
     setCurrentUser(null);
     setAcademicData(createEmptyAcademicData());
-    setClassRegistry(localClassRegistryRef.current);
-    setGroupRegistry(localGroupRegistryRef.current);
+    setClassRegistry({});
+    setGroupRegistry({});
+    classCodeToIdRef.current = {};
     setNotifsLastReadAt(null);
     setScreen("login");
   }, [supabase]);
@@ -4272,7 +2730,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPrefilledEmail,
         activeTab,
         setActiveTab,
-        users,
         currentUser,
         academicData,
         updateAcademicData,
@@ -4321,15 +2778,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markIntroSeen,
         completeSplash,
         replaySplash,
-        checkEmailExists,
         loginWithEmail,
         registerWithEmail,
         requestPasswordReset,
-        resetLocalPassword,
-        loginWithDemoAccount,
         loginWithGoogleOAuth,
-        loginWithGoogleSim,
-        loginWithWhatsAppSim,
         logout,
       }}
     >

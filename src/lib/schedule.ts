@@ -1,7 +1,6 @@
 import type { AcademicEvent, Language, ScheduleItem, UserAcademicData } from "@/types/jadwalin";
 import { WEEKDAYS } from "./dateUtils";
 import calendar from "@/data/academic.json";
-import exams from "@/data/exams.json";
 
 export type ScheduleView = "classes" | "exams" | "academic";
 export type Scope = "one" | "future" | "all";
@@ -40,12 +39,6 @@ export const sttnfEvents: AcademicEvent[] = calendar.events.map((e) => ({
     : /KRS|Pendaftaran|Penilaian|KHS|Pengajuan|Yudisium/.test(e.title)
       ? "admin"
       : "academic",
-}));
-export const demoExams: ScheduleItem[] = exams.exams.map((e) => ({
-  ...e,
-  day: dayName(e.date),
-  type: "Kegiatan",
-  exam: "UAS",
 }));
 
 export function occurs(s: ScheduleItem, date: string) {
@@ -123,20 +116,6 @@ export function revise(
       rest.push({ ...replacement, from: date, exceptions: item.exceptions?.filter((d) => d >= date) });
   }
   return rest;
-}
-
-export function migrateCalendar(data: UserAcademicData, demo: boolean): UserAcademicData {
-  if (Array.isArray(data.events)) return data;
-  const missing = demo
-    ? demoExams.filter(
-        (e) =>
-          !data.schedules.some(
-            (s) =>
-              s.id === e.id || (s.date === e.date && s.startTime === e.startTime && s.course === e.course),
-          ),
-      )
-    : [];
-  return { ...data, events: demo ? sttnfEvents : [], schedules: [...data.schedules, ...missing] };
 }
 
 // randomUUID may be unavailable on an HTTP preview over a local network; fallback still produces valid RFC-4122 UUIDv4.

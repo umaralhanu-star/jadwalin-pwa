@@ -44,6 +44,25 @@ const APP_URL =
  */
 const TRIGGER_REGEX = /^\/?alin(?:\s+([\s\S]*)|$)/i;
 
+// Per-sender sliding-window rate limiter (max 15 messages / 10 min per phone number)
+const webhookRateBucket = new Map<string, number[]>();
+const WEBHOOK_NO_STORE = { "Cache-Control": "private, no-store" };
+
+function checkWebhookRateLimit(sender: string): boolean {
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  const hits = (webhookRateBucket.get(sender) || []).filter(
+    (ts) => now - ts < windowMs
+  );
+  if (hits.length >= 15) {
+    webhookRateBucket.set(sender, hits);
+    return false;
+  }
+  hits.push(now);
+  webhookRateBucket.set(sender, hits);
+  return true;
+}
+
 function getTodayWib(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -142,11 +161,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, ignored: "no_alin_prefix" });
   }
 
-  const userPrompt = (triggerMatch[1] || "").trim();
+  const userPrompt = (triggerMatch[1] || "").trim().slice(0, 1500);
   const normalizedSender = normalizeWhatsAppNumber(rawSender);
 
   if (!normalizedSender) {
-    return NextResponse.json({ ok: true, ignored: "invalid_sender" });
+    return NextResponse.json(
+      { ok: true, ignored: "invalid_sender" },
+      { headers: WEBHOOK_NO_STORE }
+    );
+  }
+
+  if (!checkWebhookRateLimit(normalizedSender)) {
+    return NextResponse.json(
+      { ok: true, ignored: "rate_limited" },
+      { status: 429, headers: WEBHOOK_NO_STORE }
+    );
   }
 
   // 3. Look up registered Jadwalin profile by phone number variants

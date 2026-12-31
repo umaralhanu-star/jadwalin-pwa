@@ -312,7 +312,26 @@ export function AlinModal({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+
+      if (!res.ok || !data) {
+        const errText =
+          (language === "en" ? data?.errorEn || data?.error : data?.error) ||
+          tr(
+            language,
+            "Permintaan belum dapat diproses saat ini. Coba lagi sebentar ya.",
+            "Unable to process your request right now. Please try again in a moment."
+          );
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err_${Date.now()}`,
+            role: "model",
+            text: errText,
+          },
+        ]);
+        return;
+      }
 
       const aiMsg: ChatMessage = {
         id: generateUuid(),

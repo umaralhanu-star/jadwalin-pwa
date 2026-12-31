@@ -35,7 +35,6 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useBackHandler } from "@/lib/backNavigation";
 import { daily, localDate } from "@/lib/schedule";
 import { downloadIcsFile } from "@/lib/icsParser";
-import { DEMO_USER_ID } from "@/lib/storage";
 import { getWaLeadTimeShort, tr } from "@/lib/i18n";
 import { Language } from "@/types/jadwalin";
 import {
@@ -259,10 +258,6 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const providerLabel =
     currentUser?.authProvider === "google"
       ? "Google"
-      : currentUser?.authProvider === "google_sim"
-      ? t("Google (Simulasi)", "Google (Demo)")
-      : currentUser?.authProvider === "whatsapp_sim"
-      ? t("WhatsApp (Simulasi)", "WhatsApp (Demo)")
       : t("Email & Sandi", "Email & Password");
 
   const waStatusShort = currentUser?.waReminderEnabled
@@ -585,85 +580,55 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           title={t("Hapus Akun Permanen?", "Permanently Delete Account?")}
           badge={currentUser?.email}
         >
-          {currentUser?.id === DEMO_USER_ID ? (
-            <div className="space-y-4">
-              <p className={`text-sm leading-relaxed ${muted}`}>
-                {t(
-                  "Akun Demo Pameran (Zidan) dilindungi agar tetap dapat dicoba oleh pengunjung berikutnya. Kamu dapat mengembalikan seluruh data akun ini ke kondisi awal lewat tombol Reset Data di bawah.",
-                  "The Exhibition Demo Account (Zidan) is protected so future visitors can try it. You can reset all demo data back to its clean initial state below."
-                )}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteAccModal(false)}
-                  className="h-11 flex-1 rounded-xl bg-slate-100 dark:bg-zinc-900 text-sm font-semibold cursor-pointer"
-                >
-                  {t("Tutup", "Close")}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await resetCurrentUserData();
-                    setShowDeleteAccModal(false);
-                  }}
-                  className="h-11 flex-1 rounded-xl bg-teal-brand hover:bg-[#0D655E] text-white text-sm font-semibold cursor-pointer"
-                >
-                  {t("Reset Data Demo", "Reset Demo Data")}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <p className={`text-sm leading-relaxed ${muted}`}>
-                {t(
-                  `Tindakan ini permanen dan tidak dapat dibatalkan. Akun "${currentUser?.name}" beserta seluruh tugas, jadwal, foto profil, keanggotaan kelas/kelompok, dan chat Alin akan dihapus sepenuhnya.`,
-                  `This action is permanent and cannot be undone. Account "${currentUser?.name}" and all of its tasks, schedules, avatar, class/group memberships, and Alin chats will be completely erased.`
-                )}
-              </p>
-              {deleteAccErr && (
-                <p className="rounded-xl bg-red-500/10 p-3 text-xs font-semibold text-red-600 dark:text-red-400">
-                  {deleteAccErr}
-                </p>
+          <div className="space-y-4">
+            <p className={`text-sm leading-relaxed ${muted}`}>
+              {t(
+                `Tindakan ini permanen dan tidak dapat dibatalkan. Akun "${currentUser?.name}" beserta seluruh tugas, jadwal, foto profil, keanggotaan kelas/kelompok, dan chat Alin akan dihapus sepenuhnya.`,
+                `This action is permanent and cannot be undone. Account "${currentUser?.name}" and all of its tasks, schedules, avatar, class/group memberships, and Alin chats will be completely erased.`
               )}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={deletingAcc}
-                  onClick={() => setShowDeleteAccModal(false)}
-                  className="h-11 flex-1 rounded-xl bg-slate-100 dark:bg-zinc-900 text-sm font-semibold cursor-pointer"
-                >
-                  {t("Batal", "Cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={deletingAcc}
-                  onClick={async () => {
-                    setDeleteAccErr(null);
-                    setDeletingAcc(true);
-                    try {
-                      const res = await deleteCurrentAccount();
-                      if (!res.ok) {
-                        setDeleteAccErr(
-                          res.error ||
-                            t("Gagal menghapus akun.", "Failed to delete account.")
-                        );
-                      } else {
-                        setShowDeleteAccModal(false);
-                      }
-                    } finally {
-                      setDeletingAcc(false);
+            </p>
+            {deleteAccErr && (
+              <p className="rounded-xl bg-red-500/10 p-3 text-xs font-semibold text-red-600 dark:text-red-400">
+                {deleteAccErr}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={deletingAcc}
+                onClick={() => setShowDeleteAccModal(false)}
+                className="h-11 flex-1 rounded-xl bg-slate-100 dark:bg-zinc-900 text-sm font-semibold cursor-pointer"
+              >
+                {t("Batal", "Cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={deletingAcc}
+                onClick={async () => {
+                  setDeleteAccErr(null);
+                  setDeletingAcc(true);
+                  try {
+                    const res = await deleteCurrentAccount();
+                    if (!res.ok) {
+                      setDeleteAccErr(
+                        res.error ||
+                          t("Gagal menghapus akun.", "Failed to delete account.")
+                      );
+                    } else {
+                      setShowDeleteAccModal(false);
                     }
-                  }}
-                  className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
-                >
-                  {deletingAcc
-                    ? t("Menghapus...", "Deleting...")
-                    : t("Ya, Hapus Akun", "Yes, Delete Account")}
-                </button>
-              </div>
+                  } finally {
+                    setDeletingAcc(false);
+                  }
+                }}
+                className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              >
+                {deletingAcc
+                  ? t("Menghapus...", "Deleting...")
+                  : t("Ya, Hapus Akun", "Yes, Delete Account")}
+              </button>
             </div>
-          )}
+          </div>
         </BottomSheet>
 
         <EditProfileModal

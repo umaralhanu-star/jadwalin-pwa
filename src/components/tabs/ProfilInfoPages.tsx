@@ -103,8 +103,8 @@ const FAQ_ITEMS: FaqItem[] = [
     category: "kelas_ai",
     qId: "Bagaimana cara bergabung atau membuat kelas dengan Kode Kelas?",
     qEn: "How do I join or create a class using a Class Code?",
-    aId: "Buka tab Kelas, lalu ketuk ikon kunci di pojok kanan atas untuk memasukkan Kode Kelas (contoh demo: BISDIG-26A, UIUX-26B, STAT-26C). Semua jadwal kuliah, tugas kelas, dan pengumuman Admin langsung tersinkron otomatis. Untuk menjadi Admin Kelas, tekan tombol '+' → Buat Kelas Baru.",
-    aEn: "Open the Classes tab and tap the key icon at the top-right to enter a Class Code (demo codes: BISDIG-26A, UIUX-26B, STAT-26C). Class schedules, tasks, and admin announcements sync automatically. To become a Class Admin, tap '+' → Create New Class.",
+    aId: "Buka tab Kelas, lalu ketuk ikon kunci di pojok kanan atas untuk memasukkan Kode Kelas dari pengurus kelas atau prodimu. Semua jadwal kuliah, tugas kelas, dan pengumuman Admin langsung tersinkron otomatis secara real-time. Untuk menjadi Admin Kelas, tekan tombol '+' → Buat Kelas Baru.",
+    aEn: "Open the Classes tab and tap the key icon at the top-right to enter a Class Code from your class admin or study program. Class schedules, tasks, and admin announcements sync automatically in real time. To become a Class Admin, tap '+' → Create New Class.",
   },
   {
     id: "faq-privasi-status",

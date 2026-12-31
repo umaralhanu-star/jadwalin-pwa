@@ -47,6 +47,13 @@ function checkMemoryRateLimit(key: string, maxHits: number, windowMs: number): b
   return true;
 }
 
+function sanitizeHttpUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.slice(0, 500);
+  return undefined;
+}
+
 export async function POST(req: NextRequest) {
   let body: SendTestPayload;
   try {
@@ -79,15 +86,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Verify live Supabase session (cloud account vs demo sandbox)
+  // Require live Supabase Cloud session
   let cloudUserId: string | null = null;
   let cloudUserName: string | null = null;
   try {
     const supabase = await createClient();
     const {
       data: { user },
+      error: authError,
     } = await supabase.auth.getUser();
-    if (user) {
+    if (!authError && user) {
       cloudUserId = user.id;
       cloudUserName =
         (user.user_metadata?.full_name as string | undefined) ||
@@ -95,35 +103,23 @@ export async function POST(req: NextRequest) {
         null;
     }
   } catch {
-    // Non-fatal: treat as unauthenticated / demo sandbox
+    cloudUserId = null;
   }
 
-  const allowDemoRealSend = process.env.ALLOW_DEMO_WA_TEST === "true";
-
-  // Protect personal Fonnte quota: unauthenticated demo mode defaults to safe simulation
-  if (!cloudUserId && !allowDemoRealSend) {
+  if (!cloudUserId) {
     return NextResponse.json(
       {
-        ok: true,
-        mode: "demo_simulation",
-        normalizedTarget,
-        message: `Mode Demo: Simulasi pengingat WA berhasil ke ${rawNumber}. Masuk dengan akun Google/Email untuk mengirim pesan WhatsApp asli.`,
-        messageEn: `Demo Mode: Simulated WA reminder sent to ${rawNumber}. Sign in with a Google/Email account to send real WhatsApp messages.`,
+        ok: false,
+        error: "Sesi tidak valid. Silakan masuk terlebih dahulu untuk mengirim uji WhatsApp.",
+        errorEn: "Invalid session. Please sign in first to send a test WhatsApp message.",
       },
-      { status: 200, headers: { "Cache-Control": "private, no-store" } }
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 
-  // Rate limit check (per user or per IP+phone)
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const rateKey = cloudUserId
-    ? `wa-test:user:${cloudUserId}`
-    : `wa-test:demo:${ip}:${normalizedTarget}`;
-  const maxHits = cloudUserId ? 5 : 2;
-  const windowMs = cloudUserId ? 60 * 60 * 1000 : 15 * 60 * 1000;
-
-  if (!checkMemoryRateLimit(rateKey, maxHits, windowMs)) {
+  // Per-user memory rate limit (5 tests/hour per instance)
+  const rateKey = `wa-test:user:${cloudUserId}`;
+  if (!checkMemoryRateLimit(rateKey, 5, 60 * 60 * 1000)) {
     return NextResponse.json(
       {
         ok: false,
@@ -158,24 +154,27 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const userName =
+  const userName = (
     body.userName?.trim() ||
     cloudUserName ||
-    (language === "en" ? "Student" : "Mahasiswa");
+    (language === "en" ? "Student" : "Mahasiswa")
+  ).slice(0, 80);
 
   const nextTask = body.nextTask;
   const message =
     nextTask && nextTask.title && nextTask.deadline
       ? buildTaskReminderMessage({
           userName,
-          taskTitle: nextTask.title,
-          courseName:
-            nextTask.course || (language === "en" ? "Course" : "Mata Kuliah"),
+          taskTitle: nextTask.title.trim().slice(0, 140),
+          courseName: (
+            nextTask.course?.trim() ||
+            (language === "en" ? "Course" : "Mata Kuliah")
+          ).slice(0, 100),
           deadlineIso: nextTask.deadline,
           hoursBefore,
           timeFormat,
           language,
-          elenaUrl: nextTask.elenaUrl,
+          elenaUrl: sanitizeHttpUrl(nextTask.elenaUrl),
           isTest: true,
         })
       : buildActivationTestMessage({

@@ -33,9 +33,6 @@ import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
 import { localDate, nextDate, type ScheduleView } from "@/lib/schedule";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
-const DEMO_CODES = ["BISDIG-26A", "UIUX-26B", "STAT-26C"];
-const DEMO_GROUP_CODES = ["GRP-BMC4", "GRP-MVP1", "GRP-STAT2"];
-
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
 const iconBtn =
@@ -60,7 +57,6 @@ export function KelasTab({
 }: KelasTabProps) {
   const {
     currentUser,
-    isCloudAccount,
     academicData,
     classRegistry,
     groupRegistry,
@@ -670,26 +666,6 @@ export function KelasTab({
                       {t("Buat Kelas Baru (Admin)", "Create New Class (Admin)")}
                     </button>
                   </div>
-
-                  {!isCloudAccount && (
-                    <div className="pt-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
-                        {t("Kode demo (ketuk untuk gabung)", "Demo codes (tap to join)")}
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        {DEMO_CODES.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => openJoinSheet(c)}
-                            className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
-                          >
-                            {c}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </section>
               )
             ) : (
@@ -808,26 +784,6 @@ export function KelasTab({
                       {t("Gabung dengan Kode Kelompok", "Join with Group Code")}
                     </button>
                   </div>
-
-                  {!isCloudAccount && (
-                    <div className="pt-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500 mb-2">
-                        {t("Kode kelompok demo", "Demo group codes")}
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        {DEMO_GROUP_CODES.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => openJoinGroupSheet(c)}
-                            className={`px-3 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-zinc-900 dark:hover:bg-teal-400/10 text-xs font-mono font-bold cursor-pointer ${accent}`}
-                          >
-                            {c}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </section>
               )
             ) : (
@@ -1848,24 +1804,6 @@ export function KelasTab({
             />
           </div>
 
-          {!isCloudAccount && (
-            <div className="flex flex-wrap gap-1.5 items-center">
-              <span className={`text-xs ${muted}`}>
-                {t("Coba kode demo:", "Try demo code:")}
-              </span>
-              {DEMO_CODES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setJoinCode(c)}
-                  className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
-
           {joinMsg && (
             <div
               className={`rounded-xl p-3 text-xs font-semibold space-y-2.5 ${
@@ -2037,24 +1975,6 @@ export function KelasTab({
               className={`${inputCls} font-mono uppercase tracking-wider`}
             />
           </div>
-
-          {!isCloudAccount && (
-            <div className="flex flex-wrap gap-1.5 items-center">
-              <span className={`text-xs ${muted}`}>
-                {t("Kode demo:", "Demo codes:")}
-              </span>
-              {DEMO_GROUP_CODES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setJoinGroupCode(c)}
-                  className={`px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-900 text-[11px] font-mono font-bold cursor-pointer ${accent}`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-          )}
 
           {joinGroupMsg && (
             <div
