@@ -221,12 +221,13 @@ export async function POST(req: NextRequest) {
   }
 
   if (!sendResult.ok) {
+    console.error("[/api/whatsapp/send-test] Fonnte send failed:", sendResult.error);
     return NextResponse.json(
       {
         ok: false,
         provider: "fonnte",
-        error: `Gagal mengirim WhatsApp via Fonnte: ${sendResult.error || "Kesalahan tidak diketahui"}`,
-        errorEn: `Failed to send WhatsApp via Fonnte: ${sendResult.error || "Unknown error"}`,
+        error: "Gagal mengirim pesan WhatsApp saat ini. Coba lagi beberapa saat lagi.",
+        errorEn: "Failed to send WhatsApp message right now. Please try again shortly.",
       },
       { status: 502, headers: { "Cache-Control": "private, no-store" } }
     );

@@ -545,23 +545,30 @@ export async function POST(req: NextRequest) {
       message: finalReply,
       typing: true,
     });
-    return NextResponse.json({
-      ok: sendRes.ok,
-      replied: sendRes.ok,
-      intent: alinResult.intent,
-      mode: alinResult.mode,
-      linkedAccount: Boolean(matchedProfile),
-      error: sendRes.error,
-    });
+    if (!sendRes.ok) {
+      console.error("[/api/whatsapp/webhook] Fonnte reply failed:", sendRes.error);
+    }
+    return NextResponse.json(
+      {
+        ok: sendRes.ok,
+        replied: sendRes.ok,
+        intent: alinResult.intent,
+        mode: alinResult.mode,
+        linkedAccount: true,
+      },
+      { headers: WEBHOOK_NO_STORE }
+    );
   }
 
-  return NextResponse.json({
-    ok: true,
-    replied: false,
-    reason: "fonnte_unconfigured",
-    intent: alinResult.intent,
-    mode: alinResult.mode,
-    linkedAccount: Boolean(matchedProfile),
-    previewReply: finalReply,
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      replied: false,
+      reason: "fonnte_unconfigured",
+      intent: alinResult.intent,
+      mode: alinResult.mode,
+      linkedAccount: true,
+    },
+    { headers: WEBHOOK_NO_STORE }
+  );
 }

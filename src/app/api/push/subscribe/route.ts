@@ -99,8 +99,13 @@ export async function POST(req: NextRequest) {
     );
 
   if (upsertErr) {
+    console.error("[/api/push/subscribe] upsert failed:", upsertErr.message);
     return NextResponse.json(
-      { ok: false, error: upsertErr.message, errorEn: upsertErr.message },
+      {
+        ok: false,
+        error: "Gagal menyimpan langganan notifikasi. Coba lagi sebentar ya.",
+        errorEn: "Failed to save notification subscription. Please try again.",
+      },
       { status: 500, headers: NO_STORE }
     );
   }

@@ -59,11 +59,12 @@ export async function POST() {
 
     const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
     if (deleteError) {
+      console.error("[/api/account/delete] deleteUser failed:", deleteError.message);
       return NextResponse.json(
         {
           ok: false,
-          error: deleteError.message,
-          errorEn: deleteError.message,
+          error: "Gagal menghapus akun saat ini. Coba lagi beberapa saat lagi.",
+          errorEn: "Failed to delete account right now. Please try again later.",
         },
         {
           status: 500,
@@ -81,7 +82,8 @@ export async function POST() {
         headers: { "Cache-Control": "private, no-store" },
       }
     );
-  } catch {
+  } catch (err) {
+    console.error("[/api/account/delete] unexpected error:", err);
     return NextResponse.json(
       {
         ok: false,
