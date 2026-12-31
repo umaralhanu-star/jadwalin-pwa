@@ -5,12 +5,23 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useBackHandler } from "@/lib/backNavigation";
 import { useApp } from "@/context/AppContext";
+import {
+  EASE_OUT,
+  getOriginExit,
+  getOriginInitial,
+  ORIGIN_CLASS,
+  SPRING_MODAL,
+  TAP_ICON,
+  type MotionOrigin,
+} from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 
 interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
   title: string;
   badge?: string;
+  origin?: Extract<MotionOrigin, "center" | "top-right" | "bottom">;
   children: React.ReactNode;
 }
 
@@ -19,9 +30,15 @@ export function BottomSheet({
   onClose,
   title,
   badge,
+  origin = "center",
   children,
 }: BottomSheetProps) {
-  useBackHandler(open, onClose, 100);
+  const handleClose = () => {
+    playSound("soft");
+    onClose();
+  };
+
+  useBackHandler(open, handleClose, 100);
   const { language } = useApp();
 
   useEffect(() => {
@@ -40,17 +57,17 @@ export function BottomSheet({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.18, ease: EASE_OUT }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[3px]"
-          onClick={onClose}
+          onClick={handleClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ type: "spring", damping: 28, stiffness: 360 }}
+            initial={getOriginInitial(origin)}
+            animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
+            exit={getOriginExit(origin)}
+            transition={SPRING_MODAL}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[392px] max-h-[84dvh] flex flex-col rounded-[24px] bg-white dark:bg-[#18181B] p-5 shadow-2xl border border-slate-200/80 dark:border-white/[0.08]"
+            className={`w-full max-w-[392px] max-h-[84dvh] flex flex-col rounded-[24px] bg-white dark:bg-[#18181B] p-5 shadow-2xl border border-slate-200/80 dark:border-white/[0.08] ${ORIGIN_CLASS[origin]}`}
           >
             <div className="flex items-start justify-between gap-2 mb-4 shrink-0">
               <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -64,14 +81,15 @@ export function BottomSheet({
                   {title}
                 </h2>
               </div>
-              <button
+              <motion.button
+                whileTap={TAP_ICON}
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 aria-label={language === "en" ? "Close" : "Tutup"}
-                className="h-8 w-8 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 cursor-pointer shrink-0"
+                className="press-icon h-8 w-8 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-100 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </motion.button>
             </div>
             <div className="overflow-y-auto no-scrollbar">{children}</div>
           </motion.div>

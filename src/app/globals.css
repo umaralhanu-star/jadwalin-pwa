@@ -66,9 +66,38 @@ body {
   will-change: transform;
 }
 
+/* Tactile Press & Easing utilities (GPU transform-only, 60fps mobile) */
+.press-btn,
+.press-icon,
+.press-card {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+  will-change: transform;
+}
+
+.press-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.press-icon:active:not(:disabled) {
+  transform: scale(0.91);
+}
+
+.press-card:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-alin-shimmer {
     animation: none;
     opacity: 0;
+  }
+  .press-btn:active,
+  .press-icon:active,
+  .press-card:active {
+    transform: none;
   }
 }

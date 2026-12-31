@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Calendar,
   Check,
@@ -30,17 +31,19 @@ import {
   WEEKDAYS,
 } from "@/lib/dateUtils";
 import { getDayLabel, getScheduleTypeLabel, tr } from "@/lib/i18n";
+import { SPRING_SNAPPY } from "@/lib/motion";
 import { localDate, nextDate, type ScheduleView } from "@/lib/schedule";
+import { playSound } from "@/lib/sound";
 import { DayName, ScheduleItem } from "@/types/jadwalin";
 
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
 const iconBtn =
-  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors";
+  "press-icon grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors";
 const inputCls =
   "h-11 w-full rounded-xl bg-slate-100 px-4 text-sm text-slate-900 placeholder:text-slate-500 outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:ring-teal-400";
 const menuRow =
-  "flex min-h-14 w-full items-center gap-3.5 text-left cursor-pointer py-2.5";
+  "press-card flex min-h-14 w-full items-center gap-3.5 text-left cursor-pointer py-2.5";
 
 interface KelasTabProps {
   onOpenTask: (id: string) => void;
@@ -546,7 +549,10 @@ export function KelasTab({
             </button>
             <button
               type="button"
-              onClick={() => setShowActionMenu(true)}
+              onClick={() => {
+                playSound("tap");
+                setShowActionMenu(true);
+              }}
               aria-label={t("Tambah kelas atau kelompok", "Add class or group")}
               className={`${iconBtn} bg-teal-50 text-teal-brand hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-400 dark:hover:bg-teal-400/20`}
             >
@@ -587,27 +593,43 @@ export function KelasTab({
             type="button"
             role="tab"
             aria-selected={subTab === "kelas"}
-            onClick={() => setSubTab("kelas")}
-            className={`min-h-11 flex-1 cursor-pointer border-b-2 text-sm font-semibold transition-colors ${
-              subTab === "kelas"
-                ? `border-current ${accent}`
-                : `border-transparent ${muted}`
+            onClick={() => {
+              if (subTab !== "kelas") playSound("tap");
+              setSubTab("kelas");
+            }}
+            className={`relative min-h-11 flex-1 cursor-pointer text-sm font-semibold transition-colors ${
+              subTab === "kelas" ? accent : muted
             }`}
           >
             {t("Kelas Kuliah", "Classes")} ({academicData.classes.length})
+            {subTab === "kelas" && (
+              <motion.span
+                layoutId="kelas-subtab-underline"
+                transition={SPRING_SNAPPY}
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-current"
+              />
+            )}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={subTab === "kelompok"}
-            onClick={() => setSubTab("kelompok")}
-            className={`min-h-11 flex-1 cursor-pointer border-b-2 text-sm font-semibold transition-colors ${
-              subTab === "kelompok"
-                ? `border-current ${accent}`
-                : `border-transparent ${muted}`
+            onClick={() => {
+              if (subTab !== "kelompok") playSound("tap");
+              setSubTab("kelompok");
+            }}
+            className={`relative min-h-11 flex-1 cursor-pointer text-sm font-semibold transition-colors ${
+              subTab === "kelompok" ? accent : muted
             }`}
           >
             {t("Kelompok Tugas", "Study Groups")} ({academicData.groups.length})
+            {subTab === "kelompok" && (
+              <motion.span
+                layoutId="kelas-subtab-underline"
+                transition={SPRING_SNAPPY}
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-current"
+              />
+            )}
           </button>
         </div>
 
@@ -1783,6 +1805,7 @@ export function KelasTab({
       <BottomSheet
         open={showJoinModal}
         onClose={() => setShowJoinModal(false)}
+        origin="top-right"
         title={t("Gabung Kelas via Kode", "Join Class by Code")}
         badge={t(
           "Sinkron Jadwal & Tugas Otomatis",

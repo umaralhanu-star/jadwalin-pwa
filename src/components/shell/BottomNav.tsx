@@ -11,6 +11,7 @@ import {
 import { Calendar, FileText, Home, User, Users } from "lucide-react";
 import { BottomTab } from "@/types/jadwalin";
 import { useApp } from "@/context/AppContext";
+import { playSound } from "@/lib/sound";
 
 interface BottomNavProps {
   activeTab: BottomTab;
@@ -89,6 +90,7 @@ export function BottomNav({ activeTab, onChange }: BottomNavProps) {
 
     if (targetItem && targetItem.id !== lastTabRef.current) {
       lastTabRef.current = targetItem.id;
+      playSound("tap");
       onChange(targetItem.id);
       triggerHaptic();
     }
@@ -163,12 +165,14 @@ export function BottomNav({ activeTab, onChange }: BottomNavProps) {
               <motion.button
                 key={item.id}
                 layout
+                whileTap={{ scale: 0.94 }}
                 transition={SPRING_TRANSITION}
                 type="button"
                 aria-label={label}
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => {
                   if (didDragRef.current) return;
+                  if (item.id !== activeTab) playSound("tap");
                   onChange(item.id);
                 }}
                 className={`relative flex items-center justify-center h-11 rounded-full cursor-pointer select-none transition-colors ${

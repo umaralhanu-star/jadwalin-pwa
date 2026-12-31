@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   THEME: "jadwalin_theme",
   TIME_FORMAT: "jadwalin_time_format",
   LANGUAGE: "jadwalin_language",
+  SOUND: "jadwalin_sound",
   FEEDBACKS: "jadwalin_feedbacks",
   NOTIFS_READ_PREFIX: "jadwalin_notifs_read_",
   ALIN_CHAT_PREFIX: "jadwalin_alin_chat_",

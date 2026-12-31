@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
   Check,
@@ -25,12 +26,14 @@ import {
 import { useApp } from "@/context/AppContext";
 import { JadwalinJMark, JadwalinStar } from "@/components/brand/JadwalinLogo";
 import { tr } from "@/lib/i18n";
+import { EASE_OUT } from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 import { FeedbackCategory, Language } from "@/types/jadwalin";
 
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
 const backBtn =
-  "grid size-11 shrink-0 -ml-2 cursor-pointer place-items-center rounded-full text-slate-700 hover:bg-slate-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors";
+  "press-icon grid size-11 shrink-0 -ml-2 cursor-pointer place-items-center rounded-full text-slate-700 hover:bg-slate-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors";
 
 function SubPageHeader({
   title,
@@ -235,8 +238,11 @@ export function FaqPage({
             <button
               key={cat.id}
               type="button"
-              onClick={() => setCategory(cat.id)}
-              className={`h-9 px-3.5 rounded-full text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+              onClick={() => {
+                if (!active) playSound("tap");
+                setCategory(cat.id);
+              }}
+              className={`press-btn h-9 px-3.5 rounded-full text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
                 active
                   ? "bg-teal-brand text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200/70 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -291,8 +297,11 @@ export function FaqPage({
                   <button
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => setOpenId(isOpen ? null : item.id)}
-                    className="flex w-full items-start justify-between gap-3 p-4 text-left cursor-pointer"
+                    onClick={() => {
+                      playSound("tap");
+                      setOpenId(isOpen ? null : item.id);
+                    }}
+                    className="press-card flex w-full items-start justify-between gap-3 p-4 text-left cursor-pointer"
                   >
                     <span
                       className={`text-sm font-bold leading-snug ${
@@ -305,20 +314,28 @@ export function FaqPage({
                     </span>
                     <ChevronDown
                       size={18}
-                      className={`mt-0.5 shrink-0 transition-transform ${
+                      className={`mt-0.5 shrink-0 transition-transform duration-200 ${
                         isOpen
                           ? `rotate-180 ${accent}`
                           : "text-slate-400 dark:text-zinc-500"
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="px-4 pb-4 pt-0">
-                      <div className="border-t border-slate-100 dark:border-zinc-800 pt-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
-                        {aText}
-                      </div>
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, scaleY: 0.94, y: -4 }}
+                        animate={{ opacity: 1, scaleY: 1, y: 0 }}
+                        exit={{ opacity: 0, scaleY: 0.94, y: -4 }}
+                        transition={{ duration: 0.18, ease: EASE_OUT }}
+                        className="origin-top px-4 pb-4 pt-0"
+                      >
+                        <div className="border-t border-slate-100 dark:border-zinc-800 pt-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                          {aText}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}

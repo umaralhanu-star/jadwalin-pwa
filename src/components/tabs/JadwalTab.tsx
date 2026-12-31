@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
   CalendarDays,
@@ -21,6 +22,8 @@ import { Calendar } from "../schedule/Calendar";
 import { accent, categories, EventDialog, muted, ScheduleDialog, Timeline } from "../schedule/Agenda";
 import { downloadIcsFile, parseIcsContent } from "@/lib/icsParser";
 import { getDayLabel, tr } from "@/lib/i18n";
+import { EASE_OUT, SPRING_SNAPPY, TAP_ICON } from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 import {
   byDate,
   byStart,
@@ -38,8 +41,8 @@ import {
 import type { AcademicEvent, ScheduleItem } from "@/types/jadwalin";
 
 const heading = "text-[16px] font-bold tracking-tight";
-const icon = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full";
-const row = "flex min-h-14 w-full items-center gap-3 text-left text-sm font-semibold";
+const icon = "press-icon grid size-11 shrink-0 cursor-pointer place-items-center rounded-full";
+const row = "press-card flex min-h-14 w-full items-center gap-3 text-left text-sm font-semibold cursor-pointer";
 const empty = "py-9 text-center text-sm " + muted;
 
 export function JadwalTab({
@@ -193,51 +196,79 @@ export function JadwalTab({
             {displayDate(today, language, { weekday: "long", day: "numeric", month: "long" })}
           </p>
         </div>
-        <button
+        <motion.button
+          whileTap={TAP_ICON}
+          type="button"
           className={icon + " " + muted}
           aria-label={t("Cari jadwal", "Search schedule")}
           aria-expanded={search}
           onClick={() => {
+            playSound("tap");
             setSearch(!search);
             setQuery("");
           }}
         >
           {search ? <X size={19} /> : <Search size={19} />}
-        </button>
-        <button
+        </motion.button>
+        <motion.button
+          whileTap={TAP_ICON}
+          type="button"
           className={icon + " bg-teal-50 dark:bg-teal-400/10 " + accent}
           aria-label={t("Tambah jadwal", "Add schedule")}
-          onClick={() => setMenu(true)}
+          onClick={() => {
+            playSound("tap");
+            setMenu(true);
+          }}
         >
           <Plus size={23} />
-        </button>
+        </motion.button>
       </header>
       <div className="flex border-b border-slate-200 dark:border-zinc-800">
-        {(Object.keys(views) as ScheduleView[]).map((v) => (
-          <button
-            key={v}
-            aria-pressed={view === v}
-            onClick={() => select(v)}
-            className={
-              "min-h-11 flex-1 cursor-pointer border-b-2 text-sm font-semibold " +
-              (view === v ? "border-current " + accent : "border-transparent " + muted)
-            }
-          >
-            {views[v]}
-          </button>
-        ))}
+        {(Object.keys(views) as ScheduleView[]).map((v) => {
+          const active = view === v;
+          return (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                if (!active) playSound("tap");
+                select(v);
+              }}
+              className={
+                "relative min-h-11 flex-1 cursor-pointer text-sm font-semibold transition-colors " +
+                (active ? accent : muted)
+              }
+            >
+              {views[v]}
+              {active && (
+                <motion.span
+                  layoutId="jadwal-view-underline"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-current"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
-      {search && (
-        <input
-          type="search"
-          autoFocus
-          aria-label={t("Cari", "Search")}
-          placeholder={t("Cari di semua tanggal", "Search all dates")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="mt-4 h-11 w-full rounded-xl bg-slate-100 px-4 text-sm dark:bg-zinc-900"
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {search && (
+          <motion.input
+            initial={{ opacity: 0, scaleY: 0.9, y: -6 }}
+            animate={{ opacity: 1, scaleY: 1, y: 0 }}
+            exit={{ opacity: 0, scaleY: 0.9, y: -6 }}
+            transition={{ duration: 0.18, ease: EASE_OUT }}
+            type="search"
+            autoFocus
+            aria-label={t("Cari", "Search")}
+            placeholder={t("Cari di semua tanggal", "Search all dates")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="origin-top mt-4 h-11 w-full rounded-xl bg-slate-100 px-4 text-sm outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:ring-teal-400"
+          />
+        )}
+      </AnimatePresence>
       {feedback && (
         <p role="status" className={"mt-3 text-sm " + accent}>
           {feedback}
@@ -486,26 +517,32 @@ export function JadwalTab({
           e.target.value = "";
         }}
       />
-      <BottomSheet open={menu} title={t("Tambah jadwal", "Add schedule")} onClose={() => setMenu(false)}>
-        <button className={row} onClick={() => add("Kuliah")}>
+      <BottomSheet
+        open={menu}
+        origin="top-right"
+        title={t("Tambah jadwal", "Add schedule")}
+        onClose={() => setMenu(false)}
+      >
+        <button className={row} onClick={() => { playSound("tap"); add("Kuliah"); }}>
           <BookOpen size={19} />
           {t("Kuliah atau praktikum", "Lecture or lab")}
         </button>
-        <button className={row} onClick={() => add("exam")}>
+        <button className={row} onClick={() => { playSound("tap"); add("exam"); }}>
           <GraduationCap size={19} />
           {t("Ujian", "Exam")}
         </button>
-        <button className={row} onClick={() => add("Kegiatan")}>
+        <button className={row} onClick={() => { playSound("tap"); add("Kegiatan"); }}>
           <CalendarPlus size={19} />
           {t("Kegiatan pribadi", "Personal activity")}
         </button>
-        <button className={row} onClick={() => add("academic")}>
+        <button className={row} onClick={() => { playSound("tap"); add("academic"); }}>
           <CalendarDays size={19} />
           {t("Agenda akademik", "Academic event")}
         </button>
         <button
           className={row + " " + accent}
           onClick={() => {
+            playSound("tap");
             setMenu(false);
             onOpenAlin();
           }}
@@ -516,6 +553,7 @@ export function JadwalTab({
         <button
           className={row}
           onClick={() => {
+            playSound("tap");
             setMenu(false);
             file.current?.click();
           }}
@@ -526,6 +564,7 @@ export function JadwalTab({
         <button
           className={row}
           onClick={() => {
+            playSound("check");
             setMenu(false);
             const count = downloadIcsFile(
               academicData,

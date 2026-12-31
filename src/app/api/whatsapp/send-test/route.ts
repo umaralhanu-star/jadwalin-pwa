@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
-        error: "Masukkan nomor WhatsApp yang valid terlebih dahulu (contoh: 0812xxxxxxxx).",
-        errorEn: "Please enter a valid WhatsApp number first (e.g. 0812xxxxxxxx).",
+        error: "Masukkan nomor WhatsApp yang valid terlebih dahulu (contoh: +62812xxxxxxxx).",
+        errorEn: "Please enter a valid WhatsApp number first (e.g. +62812xxxxxxxx).",
       },
       { status: 400, headers: { "Cache-Control": "private, no-store" } }
     );

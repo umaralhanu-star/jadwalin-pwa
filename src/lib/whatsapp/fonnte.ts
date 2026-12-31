@@ -110,7 +110,7 @@ export async function sendFonnteMessage(
   const form = new URLSearchParams();
   form.set("target", normalizedTarget);
   form.set("message", options.message);
-  form.set("countryCode", "62");
+  form.set("countryCode", normalizedTarget.startsWith("62") ? "62" : "0");
   if (options.delay) {
     form.set("delay", options.delay);
   }

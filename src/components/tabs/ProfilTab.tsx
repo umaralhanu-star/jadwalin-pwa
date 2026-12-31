@@ -29,6 +29,8 @@ import {
   Trash2,
   User,
   Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -36,6 +38,7 @@ import { useBackHandler } from "@/lib/backNavigation";
 import { daily, localDate } from "@/lib/schedule";
 import { downloadIcsFile } from "@/lib/icsParser";
 import { getWaLeadTimeShort, tr } from "@/lib/i18n";
+import { playSound } from "@/lib/sound";
 import { Language } from "@/types/jadwalin";
 import {
   AboutJadwalinPage,
@@ -52,9 +55,9 @@ interface ProfilTabProps {
 const accent = "text-teal-brand dark:text-teal-400";
 const muted = "text-slate-600 dark:text-zinc-400";
 const iconBtn =
-  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors";
+  "press-icon grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-colors";
 const listRow =
-  "flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left transition-colors cursor-pointer";
+  "press-card flex min-h-14 w-full items-center justify-between gap-3 py-3 text-left transition-colors cursor-pointer";
 const inputCls =
   "h-11 w-full rounded-xl bg-slate-100 px-4 text-sm text-slate-900 placeholder:text-slate-500 outline-none ring-teal-brand focus:ring-2 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:ring-teal-400";
 
@@ -98,6 +101,8 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
     setTimeFormat,
     language,
     setLanguage,
+    soundEnabled,
+    setSoundEnabled,
     setActiveTab,
     hasUnreadNotifs,
     updateCurrentUserProfile,
@@ -783,9 +788,10 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
 
             <button
               type="button"
-              onClick={() =>
-                setTimeFormat(timeFormat === "24h" ? "12h" : "24h")
-              }
+              onClick={() => {
+                playSound("tap");
+                setTimeFormat(timeFormat === "24h" ? "12h" : "24h");
+              }}
               className={listRow}
             >
               <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
@@ -799,6 +805,53 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
                 <ChevronRight size={17} />
               </span>
             </button>
+
+            {/* Efek Suara Mikro Toggle */}
+            <div className="flex min-h-14 items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-3 text-[15px] font-semibold">
+                  {soundEnabled ? (
+                    <Volume2 size={18} className={accent} />
+                  ) : (
+                    <VolumeX size={18} className={muted} />
+                  )}
+                  {t("Efek Suara", "Sound Effects")}
+                </span>
+                <p className={`mt-0.5 pl-[30px] text-xs ${muted}`}>
+                  {t(
+                    "Bunyi sentuhan mikro saat menekan tombol & ceklis",
+                    "Subtle tactile clicks on taps & checkmarks"
+                  )}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center rounded-xl bg-slate-100 p-1 dark:bg-zinc-900">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSoundEnabled(true);
+                    playSound("check");
+                  }}
+                  className={`press-btn min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    soundEnabled
+                      ? "bg-teal-brand text-white"
+                      : "text-slate-600 dark:text-zinc-300"
+                  }`}
+                >
+                  {t("Aktif", "On")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled(false)}
+                  className={`press-btn min-h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    !soundEnabled
+                      ? "bg-teal-brand text-white"
+                      : "text-slate-600 dark:text-zinc-300"
+                  }`}
+                >
+                  {t("Nonaktif", "Off")}
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 

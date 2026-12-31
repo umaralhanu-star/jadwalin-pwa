@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { Bell, Check, MessageCircle, Plus, Search, Users } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import type { TaskItem } from "@/types/jadwalin";
@@ -19,6 +20,16 @@ import {
 } from "@/lib/schedule";
 import { formatDeadlineRelative, getStatusLabel, isTaskUrgent } from "@/lib/dateUtils";
 import { tr } from "@/lib/i18n";
+import {
+  EASE_OUT,
+  SPRING_POP,
+  staggerContainer,
+  staggerItem,
+  TAP_BUTTON,
+  TAP_CARD,
+  TAP_ICON,
+} from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 
 interface HomeTabProps {
   onSchedule: (v: ScheduleView, date?: string) => void;
@@ -26,6 +37,7 @@ interface HomeTabProps {
   onQuickToggleTask: (task: TaskItem) => void;
   onOpenAlin: () => void;
   onOpenNotifs: () => void;
+  onOpenSearch: () => void;
 }
 
 const accent = "text-teal-brand dark:text-teal-400";
@@ -44,8 +56,12 @@ function SectionTitle({
     <div className="flex items-center justify-between gap-2 mb-2">
       <h2 className="text-[17px] font-bold tracking-tight">{title}</h2>
       <button
-        onClick={onClick}
-        className={`py-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}
+        type="button"
+        onClick={() => {
+          playSound("tap");
+          onClick();
+        }}
+        className={`press-btn py-2 text-[13px] font-semibold hover:underline cursor-pointer ${accent}`}
       >
         {actionLabel}
       </button>
@@ -59,10 +75,10 @@ export function HomeTab({
   onQuickToggleTask,
   onOpenAlin,
   onOpenNotifs,
+  onOpenSearch,
 }: HomeTabProps) {
   const { currentUser, academicData, hasUnreadNotifs, timeFormat, language, setActiveTab, snowMode } =
     useApp();
-  const [query, setQuery] = useState("");
   const [schedule, setSchedule] = useState<Occurrence | null>(null);
   const [now, setNow] = useState(() => new Date());
 
@@ -76,24 +92,21 @@ export function HomeTab({
     };
   }, []);
 
-  const q = query.trim().toLowerCase();
   const today = localDate(now);
   const day = daily(academicData, today);
   const todaysClasses = day.classes;
-  const schedules = todaysClasses.filter((s) => [s.course, s.room].join(" ").toLowerCase().includes(q));
   const upcomingExams = academicData.schedules
     .filter(
       (s) =>
         s.exam &&
         s.date &&
-        (s.date > today || (s.date === today && s.endTime > now.toTimeString().slice(0, 5))) &&
-        [s.course, s.room, s.exam].join(" ").toLowerCase().includes(q),
+        (s.date > today || (s.date === today && s.endTime > now.toTimeString().slice(0, 5))),
     )
     .sort(byDate);
   const nearest = upcomingExams[0];
   const nearestExamDate = nearest?.date;
   const nearestDayExams = nearestExamDate
-    ? nearestExamDate === today && !q
+    ? nearestExamDate === today
       ? day.exams
       : upcomingExams.filter((s) => s.date === nearestExamDate)
     : [];
@@ -102,13 +115,7 @@ export function HomeTab({
     .filter((e) => e.endDate >= today && daysBetween(today, e.startDate) <= 7)
     .sort(byStart)[0];
   const urgent = academicData.tasks.filter(isTaskUrgent);
-  const tasks = (
-    q
-      ? academicData.tasks.filter(
-          (t) => t.status !== "selesai" && `${t.title} ${t.course}`.toLowerCase().includes(q),
-        )
-      : urgent
-  ).sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+  const tasks = [...urgent].sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
   const isEmpty =
     !academicData.tasks.length && !academicData.schedules.length && !academicData.events.length;
 
@@ -118,17 +125,21 @@ export function HomeTab({
         <HeaderSnow mode={snowMode} now={now} />
         <div className="flex items-center justify-between mb-5">
           <JadwalinLogo variant="light" size="md" />
-          <button
+          <motion.button
+            whileTap={TAP_ICON}
             type="button"
             aria-label={tr(language, "Notifikasi", "Notifications")}
-            onClick={onOpenNotifs}
-            className="relative grid size-10 place-items-center rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+            onClick={() => {
+              playSound("tap");
+              onOpenNotifs();
+            }}
+            className="press-icon relative grid size-10 place-items-center rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
           >
             <Bell size={19} />
             {hasUnreadNotifs && (
               <span className="absolute top-2 right-2 size-2 rounded-full bg-red-400 ring-2 ring-teal-brand dark:ring-[#115E59]" />
             )}
-          </button>
+          </motion.button>
         </div>
         <p className="text-[13px] font-medium text-white/85">
           {now.toLocaleDateString(language === "en" ? "en-US" : "id-ID", {
@@ -149,21 +160,32 @@ export function HomeTab({
                 `${day.exams.length ? day.exams.length + " exams" : todaysClasses.length + " classes"} today · ${urgent.length} urgent tasks`,
               )}
         </p>
-        <label className="mt-5 flex items-center gap-3 rounded-2xl bg-white dark:bg-black/20 px-4 text-slate-900 dark:text-white focus-within:ring-2 ring-amber-brand">
-          <Search size={18} className="shrink-0 text-slate-500 dark:text-white/80" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
-            placeholder={tr(language, "Cari tugas atau kelas hari ini", "Search tasks or today's classes")}
-            className="h-12 min-w-0 w-full bg-transparent text-sm placeholder:text-slate-500 dark:placeholder:text-white/80 outline-none"
-          />
-        </label>
-        <button
+
+        {/* Dedicated Search Page Trigger (opens full-screen HomeSearchScreen) */}
+        <motion.button
+          whileTap={TAP_BUTTON}
           type="button"
-          onClick={onOpenAlin}
-          className="relative overflow-hidden mt-3 flex w-full items-center gap-3 rounded-2xl border border-[#F5A623]/45 bg-gradient-to-r from-[#F5A623]/20 via-white/[0.12] to-[#F5A623]/15 hover:from-[#F5A623]/25 hover:to-[#F5A623]/20 active:scale-[0.99] transition-all duration-200 px-4 py-3 text-left cursor-pointer shadow-[0_0_24px_rgba(245,166,35,0.22)]"
+          onClick={() => {
+            playSound("tap");
+            onOpenSearch();
+          }}
+          aria-label={tr(language, "Cari tugas, jadwal, atau kelas", "Search tasks, schedules, or classes")}
+          className="press-btn mt-5 flex h-12 w-full items-center gap-3 rounded-2xl bg-white dark:bg-black/25 px-4 text-left text-slate-500 dark:text-white/80 hover:bg-white/95 dark:hover:bg-black/30 cursor-pointer"
+        >
+          <Search size={18} className="shrink-0 text-slate-500 dark:text-white/80" />
+          <span className="min-w-0 flex-1 truncate text-sm">
+            {tr(language, "Cari tugas, jadwal, atau kelas...", "Search tasks, schedules, or classes...")}
+          </span>
+        </motion.button>
+
+        <motion.button
+          whileTap={TAP_BUTTON}
+          type="button"
+          onClick={() => {
+            playSound("tap");
+            onOpenAlin();
+          }}
+          className="relative overflow-hidden mt-3 flex w-full items-center gap-3 rounded-2xl border border-[#F5A623]/45 bg-gradient-to-r from-[#F5A623]/20 via-white/[0.12] to-[#F5A623]/15 hover:from-[#F5A623]/25 hover:to-[#F5A623]/20 transition-colors duration-200 px-4 py-3 text-left cursor-pointer shadow-[0_0_24px_rgba(245,166,35,0.22)]"
         >
           {/* Intense warm golden left-to-right AI shimmer sweep */}
           <span
@@ -194,12 +216,17 @@ export function HomeTab({
           <span className="relative z-10 grid size-9 shrink-0 place-items-center rounded-full bg-[#F5A623]/25 ring-1 ring-[#FDE68A]/45 text-white">
             <MessageCircle size={18} />
           </span>
-        </button>
+        </motion.button>
       </header>
 
-      <div className="px-6 pt-6 space-y-6">
+      <motion.div
+        variants={staggerContainer(0.045, 0.02)}
+        initial="hidden"
+        animate="show"
+        className="px-6 pt-6 space-y-6"
+      >
         {isEmpty ? (
-          <section className="text-center pt-3">
+          <motion.section variants={staggerItem} className="text-center pt-3">
             <h2 className="font-bold text-lg">
               {tr(language, "Mulai dari agenda pertamamu", "Start with your first agenda")}
             </h2>
@@ -210,23 +237,33 @@ export function HomeTab({
                 "Add a task, import a calendar, or join a class to sync schedules.",
               )}
             </p>
-            <button
-              onClick={() => setActiveTab("tugas")}
+            <motion.button
+              whileTap={TAP_BUTTON}
+              type="button"
+              onClick={() => {
+                playSound("tap");
+                setActiveTab("kelas");
+              }}
               className="mt-5 flex items-center gap-2 justify-center w-full py-3 bg-teal-brand text-white rounded-xl font-semibold text-sm cursor-pointer"
             >
-              <Plus size={18} /> {tr(language, "Tambah tugas atau impor .ics", "Add task or import .ics")}
-            </button>
-            <button
-              onClick={() => setActiveTab("kelas")}
-              className={`flex items-center gap-2 justify-center w-full py-3 font-semibold text-sm cursor-pointer ${accent}`}
-            >
               <Users size={18} /> {tr(language, "Gabung dengan kode kelas", "Join with class code")}
-            </button>
-          </section>
+            </motion.button>
+            <motion.button
+              whileTap={TAP_BUTTON}
+              type="button"
+              onClick={() => {
+                playSound("tap");
+                setActiveTab("tugas");
+              }}
+              className={`mt-1 flex items-center gap-2 justify-center w-full py-3 font-semibold text-sm cursor-pointer ${accent}`}
+            >
+              <Plus size={18} /> {tr(language, "Tambah tugas atau impor .ics", "Add task or import .ics")}
+            </motion.button>
+          </motion.section>
         ) : (
           <>
-            {nearestExamDate && nearestDayExams.length > 0 && (countdown <= 7 || q) && (
-              <section>
+            {nearestExamDate && nearestDayExams.length > 0 && countdown <= 7 && (
+              <motion.section variants={staggerItem}>
                 <SectionTitle
                   title={
                     countdown === 0
@@ -251,50 +288,57 @@ export function HomeTab({
                   items={nearestDayExams}
                   date={nearestExamDate}
                   now={now}
-                  onOpen={setSchedule}
+                  onOpen={(occ) => {
+                    playSound("tap");
+                    setSchedule(occ);
+                  }}
                 />
-              </section>
+              </motion.section>
             )}
-            <section>
+            <motion.section variants={staggerItem}>
               <SectionTitle
                 title={tr(language, "Jadwal Hari Ini", "Today's Schedule")}
                 actionLabel={tr(language, "Lihat semua", "See all")}
                 onClick={() => onSchedule("classes")}
               />
-              {!schedules.length && (
+              {!todaysClasses.length && (
                 <p className={"text-sm " + muted}>
-                  {q
-                    ? tr(language, "Tidak ada kelas yang cocok hari ini.", "No matching classes today.")
-                    : day.hidden.length
-                      ? tr(
-                          language,
-                          "Kelas reguler disembunyikan sesuai kalender akademik.",
-                          "Regular classes hidden by the academic calendar.",
-                        )
-                      : tr(language, "Tidak ada kelas hari ini.", "No classes today.")}
+                  {day.hidden.length
+                    ? tr(
+                        language,
+                        "Kelas reguler disembunyikan sesuai kalender akademik.",
+                        "Regular classes hidden by the academic calendar.",
+                      )
+                    : tr(language, "Tidak ada kelas hari ini.", "No classes today.")}
                 </p>
               )}
-              <Timeline items={schedules} date={today} now={now} onOpen={setSchedule} />
-            </section>
-            <section>
+              <Timeline
+                items={todaysClasses}
+                date={today}
+                now={now}
+                onOpen={(occ) => {
+                  playSound("tap");
+                  setSchedule(occ);
+                }}
+              />
+            </motion.section>
+            <motion.section variants={staggerItem}>
               <SectionTitle
-                title={`${q ? tr(language, "Hasil tugas", "Matching tasks") : tr(language, "Tugas Terdekat", "Upcoming Tasks")} (${tasks.length})`}
+                title={`${tr(language, "Tugas Terdekat", "Upcoming Tasks")} (${tasks.length})`}
                 actionLabel={tr(language, "Lihat semua", "See all")}
                 onClick={() => setActiveTab("tugas")}
               />
               {!tasks.length && (
                 <p className={`text-sm ${muted}`}>
-                  {q
-                    ? tr(language, "Tidak ada tugas yang cocok.", "No matching tasks.")
-                    : tr(
-                        language,
-                        "Tidak ada tugas mendesak hingga lusa.",
-                        "No urgent tasks in the next 2 days.",
-                      )}
+                  {tr(
+                    language,
+                    "Tidak ada tugas mendesak hingga lusa.",
+                    "No urgent tasks in the next 2 days.",
+                  )}
                 </p>
               )}
               <div className="divide-y divide-slate-200 dark:divide-zinc-800">
-                {tasks.map((task) => {
+                {tasks.map((task, idx) => {
                   const dl = formatDeadlineRelative(task.deadline, timeFormat, language);
                   const isOverdue = Date.parse(task.deadline) < now.getTime();
                   const date = isOverdue ? tr(language, "Terlewat", "Overdue") : dl.label;
@@ -306,11 +350,19 @@ export function HomeTab({
                       ? "text-orange-700 dark:text-orange-400"
                       : muted;
                   return (
-                    <div
+                    <motion.div
                       key={task.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.22,
+                        ease: EASE_OUT,
+                        delay: Math.min(idx, 6) * 0.03,
+                      }}
                       className="flex items-start gap-2.5 py-4 first:pt-2"
                     >
-                      <button
+                      <motion.button
+                        whileTap={TAP_ICON}
                         type="button"
                         onClick={() => onQuickToggleTask(task)}
                         aria-label={
@@ -321,12 +373,19 @@ export function HomeTab({
                         className="mt-0.5 -m-1.5 p-1.5 shrink-0 rounded-full cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
                       >
                         {task.status === "selesai" ? (
-                          <Check
-                            aria-hidden="true"
-                            size={18}
-                            strokeWidth={3}
-                            className="rounded-full bg-teal-brand p-0.5 text-white"
-                          />
+                          <motion.span
+                            initial={{ scale: 0.7 }}
+                            animate={{ scale: 1 }}
+                            transition={SPRING_POP}
+                            className="block"
+                          >
+                            <Check
+                              aria-hidden="true"
+                              size={18}
+                              strokeWidth={3}
+                              className="rounded-full bg-teal-brand p-0.5 text-white"
+                            />
+                          </motion.span>
                         ) : (
                           <span
                             aria-hidden="true"
@@ -339,10 +398,14 @@ export function HomeTab({
                             )}
                           </span>
                         )}
-                      </button>
-                      <button
+                      </motion.button>
+                      <motion.button
+                        whileTap={TAP_CARD}
                         type="button"
-                        onClick={() => onOpenTask(task.id)}
+                        onClick={() => {
+                          playSound("tap");
+                          onOpenTask(task.id);
+                        }}
                         className="group flex flex-1 items-start gap-3 text-left cursor-pointer min-w-0"
                       >
                         <span className="sr-only">{getStatusLabel(task.status, language)}</span>
@@ -358,27 +421,30 @@ export function HomeTab({
                             {dl.timeText.replace(" WIB", "")}
                           </span>
                         </span>
-                      </button>
-                    </div>
+                      </motion.button>
+                    </motion.div>
                   );
                 })}
               </div>
-            </section>
-            {!q && upcoming && (
-              <section>
+            </motion.section>
+            {upcoming && (
+              <motion.section variants={staggerItem}>
                 <SectionTitle
                   title={tr(language, "Kalender Akademik", "Academic Calendar")}
                   actionLabel={tr(language, "Lihat semua", "See all")}
                   onClick={() => onSchedule("academic", upcoming.startDate)}
                 />
-                <button
+                <motion.button
+                  whileTap={TAP_CARD}
+                  type="button"
                   className="w-full text-left text-sm font-semibold cursor-pointer group"
-                  onClick={() =>
+                  onClick={() => {
+                    playSound("tap");
                     onSchedule(
                       "academic",
                       upcoming.startDate < today ? today : upcoming.startDate
-                    )
-                  }
+                    );
+                  }}
                 >
                   <span className={accent}>
                     {upcoming.startDate !== upcoming.endDate
@@ -393,12 +459,12 @@ export function HomeTab({
                       {tr(language, "Tanggal perlu konfirmasi", "Date needs confirmation")}
                     </span>
                   )}
-                </button>
-              </section>
+                </motion.button>
+              </motion.section>
             )}
           </>
         )}
-      </div>
+      </motion.div>
       {schedule && <ScheduleDialog current={schedule} onClose={() => setSchedule(null)} />}
     </div>
   );

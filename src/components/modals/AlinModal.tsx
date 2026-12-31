@@ -19,6 +19,8 @@ import { localDate, nextDate } from "@/lib/schedule";
 import { ScheduleReview, type ScheduleDraft } from "../schedule/ScheduleReview";
 import { toLocalDatetimeInput } from "@/lib/dateUtils";
 import { tr } from "@/lib/i18n";
+import { EASE_OUT, TAP_BUTTON } from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 import { safeReadJSON, safeWriteJSON, STORAGE_KEYS } from "@/lib/storage";
 import {
   createClient as createSupabaseBrowserClient,
@@ -256,6 +258,7 @@ export function AlinModal({
       text: m.text,
     }));
 
+    playSound("message");
     setMessages((prev) => [...prev, userMsg]);
     if (currentUser?.id && isCloudAccount && isSupabaseConfigured()) {
       const supabase = createSupabaseBrowserClient();
@@ -363,6 +366,7 @@ export function AlinModal({
         aiMsg.scheduleDrafts = data.schedules;
       }
 
+      playSound("message");
       setMessages((prev) => [...prev, aiMsg]);
       if (currentUser?.id && isCloudAccount && isSupabaseConfigured()) {
         const supabase = createSupabaseBrowserClient();
@@ -508,25 +512,39 @@ export function AlinModal({
                 </p>
 
                 <div className="mt-6 w-full grid grid-cols-1 gap-2">
-                  {(language === "en" ? STARTER_PROMPTS_EN : STARTER_PROMPTS_ID).map((q) => (
-                    <button
+                  {(language === "en" ? STARTER_PROMPTS_EN : STARTER_PROMPTS_ID).map((q, idx) => (
+                    <motion.button
                       key={q}
+                      whileTap={TAP_BUTTON}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.24, ease: EASE_OUT, delay: idx * 0.04 }}
                       type="button"
                       onClick={() => handleSend(q)}
-                      className="w-full text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0F766E]/40 dark:hover:border-[#14B8A6]/40 text-xs font-medium text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                      className="press-card w-full text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0F766E]/40 dark:hover:border-[#14B8A6]/40 text-xs font-medium text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                     >
                       {q}
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
               </div>
             ) : (
               <>
                 {messages.map((msg) => (
-                  <div
+                  <motion.div
                     key={msg.id}
+                    initial={{
+                      opacity: 0,
+                      scale: 0.94,
+                      y: 8,
+                      x: msg.role === "user" ? 6 : -6,
+                    }}
+                    animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
+                    transition={{ duration: 0.22, ease: EASE_OUT }}
                     className={`flex flex-col ${
-                      msg.role === "user" ? "items-end" : "items-start"
+                      msg.role === "user"
+                        ? "items-end origin-bottom-right"
+                        : "items-start origin-bottom-left"
                     }`}
                   >
                     {msg.role === "user" ? (
@@ -718,7 +736,7 @@ export function AlinModal({
                         )}
                       </div>
                     )}
-                  </div>
+                  </motion.div>
                 ))}
 
                 {loading && (

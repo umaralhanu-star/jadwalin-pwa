@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useApp } from "@/context/AppContext";
 import { TaskDetails } from "@/components/modals/TaskDetails";
 import { BottomNav } from "@/components/shell/BottomNav";
@@ -14,7 +15,10 @@ import { ProfilTab } from "@/components/tabs/ProfilTab";
 import { WhatsAppReminderModal } from "@/components/modals/WhatsAppReminderModal";
 import { AlinModal } from "@/components/modals/AlinModal";
 import { NotificationsScreen } from "@/components/modals/NotificationsScreen";
+import { HomeSearchScreen } from "@/components/modals/HomeSearchScreen";
 import { PwaInstallBanner } from "@/components/pwa/PwaInstallBanner";
+import { TAB_TRANSITION } from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 
 export function AppShell() {
   const { activeTab, setActiveTab, updateTaskStatus } = useApp();
@@ -29,6 +33,7 @@ export function AppShell() {
   const [showWaModal, setShowWaModal] = useState(false);
   const [showAlinModal, setShowAlinModal] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
 
   useEffect(() => {
     if (activeTab !== "jadwal") {
@@ -54,9 +59,11 @@ export function AppShell() {
   const handleQuickToggleTask = useCallback(
     (task: TaskItem) => {
       if (task.status === "selesai") {
+        playSound("soft");
         updateTaskStatus(task.id, "belum_mulai");
         setQuickUndo((prev) => (prev?.id === task.id ? null : prev));
       } else {
+        playSound("check");
         setQuickUndo({ id: task.id, previous: task.status });
         updateTaskStatus(task.id, "selesai");
       }
@@ -71,46 +78,60 @@ export function AppShell() {
       className={`relative min-h-dvh w-full ${activeTab === "home" ? "bg-[#FAFAFA]" : "bg-white"} dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 pb-[calc(6rem+env(safe-area-inset-bottom))]`}
     >
       <PwaInstallBanner />
-      {activeTab === "home" && (
-        <HomeTab
-          onSchedule={openSchedule}
-          onOpenTask={setTaskId}
-          onQuickToggleTask={handleQuickToggleTask}
-          onOpenAlin={() => setShowAlinModal(true)}
-          onOpenNotifs={() => setShowNotifs(true)}
-        />
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={TAB_TRANSITION}
+        >
+          {activeTab === "home" && (
+            <HomeTab
+              onSchedule={openSchedule}
+              onOpenTask={setTaskId}
+              onQuickToggleTask={handleQuickToggleTask}
+              onOpenAlin={() => setShowAlinModal(true)}
+              onOpenNotifs={() => setShowNotifs(true)}
+              onOpenSearch={() => setShowSearch(true)}
+            />
+          )}
 
-      {activeTab === "tugas" && (
-        <TugasTab
-          onOpenTask={setTaskId}
-          onQuickToggleTask={handleQuickToggleTask}
-          onOpenWaModal={() => setShowWaModal(true)}
-          onOpenAlin={() => setShowAlinModal(true)}
-        />
-      )}
+          {activeTab === "tugas" && (
+            <TugasTab
+              onOpenTask={setTaskId}
+              onQuickToggleTask={handleQuickToggleTask}
+              onOpenWaModal={() => setShowWaModal(true)}
+              onOpenAlin={() => setShowAlinModal(true)}
+            />
+          )}
 
-      {activeTab === "jadwal" && (
-        <JadwalTab
-          key={scheduleView + (scheduleDay || "")}
-          initialView={scheduleView}
-          initialDay={scheduleDay}
-          onOpenAlin={() => setShowAlinModal(true)}
-        />
-      )}
+          {activeTab === "jadwal" && (
+            <JadwalTab
+              key={scheduleView + (scheduleDay || "")}
+              initialView={scheduleView}
+              initialDay={scheduleDay}
+              onOpenAlin={() => setShowAlinModal(true)}
+            />
+          )}
 
-      {activeTab === "kelas" && (
-        <KelasTab
-          onOpenTask={setTaskId}
-          onSchedule={openSchedule}
-          initialClassCode={pendingClassCode}
-          onConsumeInitialClassCode={() => setPendingClassCode(null)}
-        />
-      )}
+          {activeTab === "kelas" && (
+            <KelasTab
+              onOpenTask={setTaskId}
+              onSchedule={openSchedule}
+              initialClassCode={pendingClassCode}
+              onConsumeInitialClassCode={() => setPendingClassCode(null)}
+            />
+          )}
 
-      {activeTab === "profil" && (
-        <ProfilTab onOpenWaModal={() => setShowWaModal(true)} onOpenNotifs={() => setShowNotifs(true)} />
-      )}
+          {activeTab === "profil" && (
+            <ProfilTab
+              onOpenWaModal={() => setShowWaModal(true)}
+              onOpenNotifs={() => setShowNotifs(true)}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
 
       <BottomNav
         activeTab={activeTab}
@@ -121,8 +142,22 @@ export function AppShell() {
         }}
       />
 
+      {/* Dedicated Full-Screen Home Search (no history) */}
+      <HomeSearchScreen
+        open={showSearch}
+        onClose={() => setShowSearch(false)}
+        onOpenTask={setTaskId}
+        onQuickToggleTask={handleQuickToggleTask}
+        onSchedule={openSchedule}
+        onOpenClass={openClassDetail}
+        onOpenClassesTab={() => setActiveTab("kelas")}
+      />
+
       {/* Shared WhatsApp Reminder Modal */}
-      <WhatsAppReminderModal open={showWaModal} onClose={() => setShowWaModal(false)} />
+      <WhatsAppReminderModal
+        open={showWaModal}
+        onClose={() => setShowWaModal(false)}
+      />
 
       {/* Full-Screen Alin AI Chat */}
       <AlinModal

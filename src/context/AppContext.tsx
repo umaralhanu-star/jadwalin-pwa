@@ -10,7 +10,9 @@ import React, {
   useState,
 } from "react";
 import type { User } from "@supabase/supabase-js";
+import { MotionConfig } from "framer-motion";
 import { localDate, reminderDate, shift } from "@/lib/schedule";
+import { setSoundEngineEnabled } from "@/lib/sound";
 import { useBackHandler } from "@/lib/backNavigation";
 import type {
   AcademicEvent,
@@ -107,6 +109,8 @@ interface AppContextValue {
   setTimeFormat: (fmt: TimeFormat) => void;
   language: Language;
   setLanguage: (lang: Language) => void;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
 
   screen: AppScreen;
   setScreen: (screen: AppScreen) => void;
@@ -311,6 +315,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [timeFormat, setTimeFormatState] = useState<TimeFormat>("24h");
   const [language, setLanguageState] = useState<Language>("id");
+  const [soundEnabled, setSoundEnabledState] = useState<boolean>(true);
   const [screen, setScreen] = useState<AppScreen>("splash");
   const screenRef = useRef<AppScreen>("splash");
   screenRef.current = screen;
@@ -539,6 +544,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(validLang);
     document.documentElement.lang = validLang;
 
+    const storedSound = safeReadJSON<boolean>(STORAGE_KEYS.SOUND, true);
+    const validSound = storedSound !== false;
+    setSoundEnabledState(validSound);
+    setSoundEngineEnabled(validSound);
+
     setFeedbacks(safeReadJSON<FeedbackEntry[]>(STORAGE_KEYS.FEEDBACKS, []));
 
     const seen = safeReadJSON<boolean>(STORAGE_KEYS.INTRO_SEEN, false);
@@ -733,6 +743,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [supabase]
   );
+
+  const setSoundEnabled = useCallback((enabled: boolean) => {
+    setSoundEnabledState(enabled);
+    setSoundEngineEnabled(enabled);
+    safeWriteJSON(STORAGE_KEYS.SOUND, enabled);
+  }, []);
 
   const markIntroSeen = useCallback(() => {
     setIntroSeen(true);
@@ -2724,6 +2740,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setTimeFormat,
         language,
         setLanguage,
+        soundEnabled,
+        setSoundEnabled,
         screen,
         setScreen,
         prefilledEmail,
@@ -2785,7 +2803,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         logout,
       }}
     >
-      {children}
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </AppContext.Provider>
   );
 }

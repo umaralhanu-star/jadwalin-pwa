@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpDown, Check, ChevronDown, ChevronRight,
   MessageCircle, Plus, Search, Upload,
@@ -12,6 +13,16 @@ import { useBackHandler } from "@/lib/backNavigation";
 import { formatDeadlineRelative, getStatusLabel } from "@/lib/dateUtils";
 import { getSampleDemoIcs, parseIcsContent } from "@/lib/icsParser";
 import { tr } from "@/lib/i18n";
+import {
+  EASE_OUT,
+  SPRING_POP,
+  SPRING_SNAPPY,
+  staggerDelay,
+  TAP_BUTTON,
+  TAP_CARD,
+  TAP_ICON,
+} from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 import type { TaskItem, TaskStatus } from "@/types/jadwalin";
 import { TaskForm } from "./TaskForm";
 
@@ -129,13 +140,20 @@ export function TugasTab({
     return Number.isNaN(due.getTime()) ? "–" : dates.format(due);
   }
 
-  function renderTask(task: TaskItem, group: Group) {
+  function renderTask(task: TaskItem, group: Group, idx: number) {
     const { timeText } = formatDeadlineRelative(task.deadline, timeFormat, language);
     const color = group === "overdue" || group === "today" ? "text-red-700 dark:text-red-400"
       : group === "tomorrow" ? "text-orange-700 dark:text-orange-400" : muted;
     return (
-      <div key={task.id} className="flex items-start gap-2.5 py-3 first:pt-2">
-        <button
+      <motion.div
+        key={task.id}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: EASE_OUT, delay: staggerDelay(idx) }}
+        className="flex items-start gap-2.5 py-3 first:pt-2"
+      >
+        <motion.button
+          whileTap={TAP_ICON}
           type="button"
           onClick={() => onQuickToggleTask(task)}
           aria-label={
@@ -145,11 +163,23 @@ export function TugasTab({
           }
           className="mt-0.5 -m-1.5 p-1.5 shrink-0 rounded-full cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
         >
-          <ProgressMark status={task.status} />
-        </button>
-        <button
+          <motion.span
+            key={task.status}
+            initial={task.status === "selesai" ? { scale: 0.72 } : false}
+            animate={{ scale: 1 }}
+            transition={SPRING_POP}
+            className="block"
+          >
+            <ProgressMark status={task.status} />
+          </motion.span>
+        </motion.button>
+        <motion.button
+          whileTap={TAP_CARD}
           type="button"
-          onClick={() => onOpenTask(task.id)}
+          onClick={() => {
+            playSound("tap");
+            onOpenTask(task.id);
+          }}
           className="group flex flex-1 cursor-pointer items-start gap-3 text-left min-w-0"
         >
           <span className="sr-only">{getStatusLabel(task.status, language)}</span>
@@ -166,8 +196,8 @@ export function TugasTab({
             )}
             {timeText.replace(" WIB", "")}
           </time>
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
     );
   }
 
@@ -219,22 +249,34 @@ export function TugasTab({
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            <button
+            <motion.button
+              whileTap={TAP_ICON}
               type="button"
-              onClick={onOpenWaModal}
+              onClick={() => {
+                playSound("tap");
+                onOpenWaModal();
+              }}
               aria-label={t("Pengingat WhatsApp", "WhatsApp reminders")}
               title={t("Pengingat WhatsApp", "WhatsApp reminders")}
-              className="relative grid size-11 cursor-pointer place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="press-icon relative grid size-11 cursor-pointer place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <MessageCircle size={19} />
               {currentUser?.waReminderEnabled && (
                 <span className="absolute top-2.5 right-2.5 size-2 rounded-full bg-teal-brand dark:bg-teal-400 ring-2 ring-white dark:ring-[#09090B]" />
               )}
-            </button>
-            <button onClick={() => setPanel("menu")} aria-label={t("Tambah tugas", "Add task")}
-              className="grid size-11 cursor-pointer place-items-center rounded-full bg-teal-50 text-teal-brand hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-400 dark:hover:bg-teal-400/20">
+            </motion.button>
+            <motion.button
+              whileTap={TAP_ICON}
+              type="button"
+              onClick={() => {
+                playSound("tap");
+                setPanel("menu");
+              }}
+              aria-label={t("Tambah tugas", "Add task")}
+              className="press-icon grid size-11 cursor-pointer place-items-center rounded-full bg-teal-50 text-teal-brand hover:bg-teal-100 dark:bg-teal-400/10 dark:text-teal-400 dark:hover:bg-teal-400/20"
+            >
               <Plus size={23} />
-            </button>
+            </motion.button>
           </div>
         </div>
         <label className="mt-4 flex h-11 items-center gap-3 rounded-xl bg-slate-100 px-4 ring-teal-brand focus-within:ring-2 dark:bg-zinc-900 dark:ring-teal-400">
@@ -249,18 +291,33 @@ export function TugasTab({
       <div className="px-5 min-[375px]:px-6">
         <div role="group" aria-label={t("Status tugas", "Task status")}
           className="no-scrollbar flex justify-between gap-3 overflow-x-auto border-b border-slate-200 dark:border-zinc-800">
-          {statuses.map(status => (
-            <button key={status} aria-pressed={statusFilter === status}
-              onClick={() => {
-                setStatusFilter(status);
-                setDoneOpen(status === "selesai");
-              }}
-              className={`min-h-11 shrink-0 cursor-pointer border-b-2 text-xs font-semibold transition-colors min-[390px]:text-[13px] ${
-                statusFilter === status ? `border-current ${accent}` : `border-transparent ${muted}`
-              }`}>
-              {status === "all" ? t("Semua", "All") : getStatusLabel(status, language)}
-            </button>
-          ))}
+          {statuses.map(status => {
+            const activeTab = statusFilter === status;
+            return (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={activeTab}
+                onClick={() => {
+                  if (!activeTab) playSound("tap");
+                  setStatusFilter(status);
+                  setDoneOpen(status === "selesai");
+                }}
+                className={`relative min-h-11 shrink-0 cursor-pointer text-xs font-semibold transition-colors min-[390px]:text-[13px] ${
+                  activeTab ? accent : muted
+                }`}
+              >
+                {status === "all" ? t("Semua", "All") : getStatusLabel(status, language)}
+                {activeTab && (
+                  <motion.span
+                    layoutId="tugas-status-underline"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-current"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
         <div className="flex items-center justify-between gap-3 text-[13px] font-semibold">
           <label className={`relative flex min-w-0 items-center gap-1 rounded-sm focus-within:ring-2 focus-within:ring-teal-500 ${course ? accent : muted}`}>
@@ -273,9 +330,16 @@ export function TugasTab({
               {courses.map(name => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
-          <button onClick={() => setDescending(!descending)} aria-pressed={descending}
+          <button
+            type="button"
+            onClick={() => {
+              playSound("tap");
+              setDescending(!descending);
+            }}
+            aria-pressed={descending}
             aria-label={t("Urutkan deadline terjauh dahulu", "Sort latest deadline first")}
-            className={`flex h-11 shrink-0 cursor-pointer items-center gap-1.5 ${descending ? accent : muted}`}>
+            className={`press-btn flex h-11 shrink-0 cursor-pointer items-center gap-1.5 ${descending ? accent : muted}`}
+          >
             <ArrowUpDown size={15} />
             {descending ? t("Terjauh", "Latest") : t("Deadline", "Due date")}
           </button>
@@ -291,10 +355,18 @@ export function TugasTab({
                 ? t("Coba kata kunci atau filter lain.", "Try another keyword or filter.")
                 : t("Tulis sendiri, minta bantuan Alin, atau impor kalender.", "Add a task manually, ask Alin, or import a calendar.")}
             </p>
-            <button className="mt-5 cursor-pointer rounded-xl bg-teal-brand px-5 py-3 text-sm font-bold text-white"
-              onClick={tasks.length ? resetFilters : () => setPanel("menu")}>
+            <motion.button
+              whileTap={TAP_BUTTON}
+              type="button"
+              className="mt-5 cursor-pointer rounded-xl bg-teal-brand px-5 py-3 text-sm font-bold text-white"
+              onClick={() => {
+                playSound("tap");
+                if (tasks.length) resetFilters();
+                else setPanel("menu");
+              }}
+            >
               {tasks.length ? t("Hapus pencarian dan filter", "Clear search and filters") : t("Tambah tugas pertama", "Add your first task")}
-            </button>
+            </motion.button>
           </section>
         )}
 
@@ -312,18 +384,33 @@ export function TugasTab({
             <section className="mt-4 first-of-type:mt-1.5" key={group}>
               <h2 className={`text-[17px] font-bold tracking-tight ${group === "overdue" ? "text-red-700 dark:text-red-400" : ""}`}>
                 {collapsible ? (
-                  <button onClick={() => setDoneOpen(!doneOpen)} aria-expanded={doneOpen}
-                    className="flex min-h-12 w-full cursor-pointer items-center border-t border-slate-200 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound("tap");
+                      setDoneOpen(!doneOpen);
+                    }}
+                    aria-expanded={doneOpen}
+                    className="press-card flex min-h-12 w-full cursor-pointer items-center border-t border-slate-200 dark:border-zinc-800"
+                  >
                     {heading}
-                    <ChevronDown size={18} className={`ml-auto transition-transform ${doneOpen ? "rotate-180" : ""}`} />
+                    <ChevronDown size={18} className={`ml-auto transition-transform duration-200 ${doneOpen ? "rotate-180" : ""}`} />
                   </button>
                 ) : heading}
               </h2>
-              {(!collapsible || doneOpen) && (
-                <div className="mt-1 divide-y divide-slate-200 dark:divide-zinc-800">
-                  {items.map(task => renderTask(task, group))}
-                </div>
-              )}
+              <AnimatePresence initial={false}>
+                {(!collapsible || doneOpen) && (
+                  <motion.div
+                    initial={collapsible ? { opacity: 0, scaleY: 0.96, y: -4 } : false}
+                    animate={{ opacity: 1, scaleY: 1, y: 0 }}
+                    exit={collapsible ? { opacity: 0, scaleY: 0.96, y: -4 } : undefined}
+                    transition={{ duration: 0.18, ease: EASE_OUT }}
+                    className="origin-top mt-1 divide-y divide-slate-200 dark:divide-zinc-800"
+                  >
+                    {items.map((task, idx) => renderTask(task, group, idx))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </section>
           );
         })}
@@ -332,6 +419,7 @@ export function TugasTab({
       <BottomSheet
         open={panel !== null}
         onClose={() => setPanel(null)}
+        origin="top-right"
         title={panel === "manual" ? t("Tambah Tugas Baru", "Add New Task")
           : panel === "ics" ? t("Impor Kalender (.ics)", "Import Calendar (.ics)")
           : t("Tambah Tugas", "Add Task")}
@@ -359,19 +447,29 @@ export function TugasTab({
                 action: () => { setIcsFeedback(null); setPanel("ics"); },
               },
             ].map(item => (
-              <button key={item.title} onClick={item.action} className="flex w-full cursor-pointer items-center gap-3 py-4 text-left">
+              <motion.button
+                key={item.title}
+                whileTap={TAP_CARD}
+                type="button"
+                onClick={() => {
+                  playSound("tap");
+                  item.action();
+                }}
+                className="flex w-full cursor-pointer items-center gap-3 py-4 text-left"
+              >
                 <span className={`grid w-6 shrink-0 place-items-center ${accent}`}>{item.icon}</span>
                 <span className="flex-1">
                   <span className="block text-[15px] font-semibold">{item.title}</span>
                   <span className={`mt-1 block text-[13px] ${muted}`}>{item.hint}</span>
                 </span>
                 <ChevronRight size={17} className={muted} />
-              </button>
+              </motion.button>
             ))}
           </div>
         )}
         {panel === "manual" && (
           <TaskForm onSave={fields => {
+            playSound("check");
             addTask({ ...fields, status: "belum_mulai" });
             resetFilters();
             setPanel(null);

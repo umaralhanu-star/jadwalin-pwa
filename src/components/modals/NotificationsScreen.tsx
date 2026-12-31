@@ -21,6 +21,14 @@ import {
   shift,
 } from "@/lib/schedule";
 import { tr } from "@/lib/i18n";
+import {
+  EASE_OUT,
+  SPRING_SNAPPY,
+  staggerDelay,
+  TAP_CARD,
+  TAP_ICON,
+} from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 import { Language } from "@/types/jadwalin";
 
 interface NotificationsScreenProps {
@@ -177,31 +185,39 @@ export function NotificationsScreen({
           initial={{ opacity: 0, x: 24 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: 24 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
+          transition={{ duration: 0.22, ease: EASE_OUT }}
           className="fixed inset-0 z-50 mx-auto w-full max-w-[430px] h-dvh flex flex-col bg-[#F8FAFC] dark:bg-[#09090B] text-slate-900 dark:text-zinc-100"
         >
           {/* Full-screen Header */}
           <header className="shrink-0 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3 bg-white/95 dark:bg-[#0F1115]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 space-y-3.5">
             <div className="flex items-center justify-between">
-              <button
+              <motion.button
+                whileTap={TAP_ICON}
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  playSound("soft");
+                  onClose();
+                }}
                 aria-label="Kembali"
-                className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-zinc-200 cursor-pointer"
+                className="press-icon h-9 w-9 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] flex items-center justify-center text-slate-700 dark:text-zinc-200 cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5" />
-              </button>
+              </motion.button>
               <h1 className="text-base font-bold tracking-tight">
                 {tr(language, "Notifikasi", "Notifications")}
               </h1>
-              <button
+              <motion.button
+                whileTap={TAP_ICON}
                 type="button"
-                onClick={markAllNotifsRead}
+                onClick={() => {
+                  playSound("check");
+                  markAllNotifsRead();
+                }}
                 title={tr(language, "Tandai semua dibaca", "Mark all as read")}
-                className="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1 cursor-pointer"
+                className="press-btn h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-transparent dark:border-white/[0.08] text-[11px] font-semibold text-[#0F766E] dark:text-[#14B8A6] inline-flex items-center gap-1 cursor-pointer"
               >
                 <CheckCheck className="w-3.5 h-3.5" /> {tr(language, "Dibaca", "Read")}
-              </button>
+              </motion.button>
             </div>
 
             {/* Category Filter Pills (Semua | Deadline | Jadwal | Kelas) */}
@@ -221,14 +237,26 @@ export function NotificationsScreen({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setFilter(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                    onClick={() => {
+                      if (!active) playSound("tap");
+                      setFilter(tab.id);
+                    }}
+                    className={`relative press-btn px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 transition-colors cursor-pointer ${
                       active
-                        ? "bg-[#0F766E] text-white"
+                        ? "text-white"
                         : "bg-slate-100 dark:bg-[#18181B] text-slate-600 dark:text-zinc-400 border border-transparent dark:border-white/[0.08]"
                     }`}
                   >
-                    {tab.label} ({count})
+                    {active && (
+                      <motion.span
+                        layoutId="notifs-category-pill"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-full bg-[#0F766E]"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {tab.label} ({count})
+                    </span>
                   </button>
                 );
               })}
@@ -254,7 +282,7 @@ export function NotificationsScreen({
                 </p>
               </div>
             ) : (
-              filtered.map((item) => {
+              filtered.map((item, idx) => {
                 const isUnread = Boolean(
                   item.createdAt &&
                     (!notifsLastReadAt ||
@@ -262,10 +290,19 @@ export function NotificationsScreen({
                 );
 
                 return (
-                  <button
+                  <motion.button
                     key={item.id}
+                    whileTap={TAP_CARD}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.22,
+                      ease: EASE_OUT,
+                      delay: staggerDelay(idx),
+                    }}
                     type="button"
                     onClick={() => {
+                      playSound("tap");
                       onClose();
                       if (item.taskId) {
                         onOpenTask(item.taskId);
@@ -322,7 +359,7 @@ export function NotificationsScreen({
                         <span>{item.meta}</span>
                       </div>
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })
             )}

@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { Check, Clock3, ExternalLink, LockKeyhole, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useBackHandler } from "@/lib/backNavigation";
 import { formatDeadlineRelative, getStatusLabel } from "@/lib/dateUtils";
 import { tr } from "@/lib/i18n";
+import { SPRING_MODAL } from "@/lib/motion";
+import { playSound } from "@/lib/sound";
 import type { Language, TaskItem, TaskStatus } from "@/types/jadwalin";
 import { TaskForm } from "../tabs/TaskForm";
 import styles from "./TaskDetails.module.css";
@@ -19,7 +22,7 @@ type Props = {
 };
 const muted = "text-slate-600 dark:text-zinc-400";
 const accent = "text-teal-brand dark:text-teal-400";
-const iconButton = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-slate-100 dark:bg-zinc-800";
+const iconButton = "press-icon grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-slate-100 dark:bg-zinc-800";
 
 function countdown(delta: number, language: Language) {
   const duration = Math.ceil(Math.abs(delta) / 60000);
@@ -101,18 +104,28 @@ export function TaskDetails({
   if (!activeUndo || !academicData.tasks.some(item => item.id === activeUndo.id && item.status === "selesai")) return null;
 
   return (
-    <div role="status" className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[65] flex w-[calc(100%-40px)] max-w-[390px] -translate-x-1/2 items-center gap-2 rounded-2xl bg-zinc-900 px-4 py-1 text-sm font-semibold text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-950">
+    <motion.div
+      role="status"
+      initial={{ opacity: 0, y: 14, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={SPRING_MODAL}
+      className="origin-bottom fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 z-[65] flex w-[calc(100%-40px)] max-w-[390px] -translate-x-1/2 items-center gap-2 rounded-2xl bg-zinc-900 px-4 py-1 text-sm font-semibold text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-950"
+    >
       <Check size={18} className="text-teal-400 dark:text-teal-700" />
       {tr(language, "Tugas selesai!", "Task completed!")}
-      <button className="ml-auto min-h-11 cursor-pointer text-teal-300 dark:text-teal-800"
+      <button
+        type="button"
+        className="press-btn ml-auto min-h-11 cursor-pointer text-teal-300 dark:text-teal-800"
         onClick={() => {
+          playSound("soft");
           updateTaskStatus(activeUndo.id, activeUndo.previous);
           setUndo(null);
           onClearExternalUndo?.();
-        }}>
+        }}
+      >
         {tr(language, "Urungkan", "Undo")}
       </button>
-    </div>
+    </motion.div>
   );
 }
 
