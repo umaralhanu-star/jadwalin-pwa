@@ -139,6 +139,7 @@ function sanitizeAlinBody(raw: AlinRequestBody): {
       nowIso: typeof raw.nowIso === "string" ? raw.nowIso.slice(0, 40) : undefined,
       today: typeof raw.today === "string" ? raw.today.slice(0, 16) : undefined,
       language: raw.language === "en" ? "en" : "id",
+      timeFormat: raw.timeFormat === "12h" ? "12h" : "24h",
       history,
       context: ctx,
     },

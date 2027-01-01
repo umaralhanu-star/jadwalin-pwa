@@ -42,7 +42,7 @@ const APP_URL =
  * so personal chats on the user's WhatsApp number are NEVER interrupted by the bot,
  * and bot replies (which start with "*Alin · Jadwalin*") never trigger infinite loops.
  */
-const TRIGGER_REGEX = /^\/?alin(?:\s+([\s\S]*)|$)/i;
+const TRIGGER_REGEX = /^\/?alin(?:[\s,:!?\-]+([\s\S]*)|$)/i;
 
 // Per-sender sliding-window rate limiter (max 15 messages / 10 min per registered phone number)
 const webhookRateBucket = new Map<string, number[]>();
@@ -466,6 +466,7 @@ export async function POST(req: NextRequest) {
     nowIso: now.toISOString(),
     today: getTodayWib(now),
     language,
+    timeFormat,
     history,
     context,
   });
