@@ -4,6 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { LogOut, ShieldAlert, Wrench } from "lucide-react";
 import { useApp } from "@/context/AppContext";
+import {
+  createClient as createSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import { TaskDetails } from "@/components/modals/TaskDetails";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { HomeTab } from "@/components/tabs/HomeTab";
@@ -24,6 +28,7 @@ import { playSound } from "@/lib/sound";
 export function AppShell() {
   const { activeTab, setActiveTab, updateTaskStatus, currentUser, logout, language } =
     useApp();
+  const [isOpsAdmin, setIsOpsAdmin] = useState(false);
   const [accountGate, setAccountGate] = useState<{
     isBanned: boolean;
     bannedReason: string | null;
@@ -48,6 +53,8 @@ export function AppShell() {
           maintenanceMessage?: string;
         };
         if (!alive) return;
+
+        setIsOpsAdmin(Boolean(data.isAdmin));
 
         // Enforce immediate remote Kill Session
         if (
@@ -74,9 +81,53 @@ export function AppShell() {
 
     void checkStatus();
     const timer = window.setInterval(checkStatus, 60_000);
+
+    // Subscribe to Supabase Realtime for instant (<1s) Kick Session, Ban & Maintenance enforcement
+    let channel: ReturnType<
+      ReturnType<typeof createSupabaseBrowserClient>["channel"]
+    > | null = null;
+    let sb: ReturnType<typeof createSupabaseBrowserClient> | null = null;
+
+    if (currentUser?.id && isSupabaseConfigured()) {
+      try {
+        sb = createSupabaseBrowserClient();
+        channel = sb
+          .channel(`account-guard-${currentUser.id}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "user_controls",
+              filter: `user_id=eq.${currentUser.id}`,
+            },
+            () => {
+              void checkStatus();
+            }
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "app_settings",
+            },
+            () => {
+              void checkStatus();
+            }
+          )
+          .subscribe();
+      } catch {
+        // Non-fatal; 60s polling fallback stays active
+      }
+    }
+
     return () => {
       alive = false;
       window.clearInterval(timer);
+      if (sb && channel) {
+        void sb.removeChannel(channel);
+      }
     };
   }, [currentUser?.id, logout]);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("classes");
@@ -231,6 +282,7 @@ export function AppShell() {
             <ProfilTab
               onOpenWaModal={() => setShowWaModal(true)}
               onOpenNotifs={() => setShowNotifs(true)}
+              isOpsAuthorized={isOpsAdmin}
             />
           )}
         </motion.div>

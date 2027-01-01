@@ -153,3 +153,13 @@ export async function getUserAlinCountTodayWib(
 
   return count ?? 0;
 }
+
+export function isSessionKilled(
+  control: UserControlState,
+  lastSignInAt: string | null | undefined
+): boolean {
+  if (!control.force_logout_at || !lastSignInAt) return false;
+  const forceMs = Date.parse(control.force_logout_at);
+  const signInMs = Date.parse(lastSignInAt);
+  return Number.isFinite(forceMs) && Number.isFinite(signInMs) && forceMs > signInMs;
+}

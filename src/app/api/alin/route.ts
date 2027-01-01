@@ -5,6 +5,7 @@ import {
   getAppSettings,
   getUserAlinCountTodayWib,
   getUserControl,
+  isSessionKilled,
 } from "@/lib/ops/controls";
 
 export const dynamic = "force-dynamic";
@@ -154,6 +155,7 @@ function sanitizeAlinBody(raw: AlinRequestBody): {
 export async function POST(req: NextRequest) {
   // 1. Require authenticated Supabase Cloud session
   let userId: string | null = null;
+  let lastSignInAt: string | null = null;
   try {
     const supabase = await createClient();
     const {
@@ -162,6 +164,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (!error && user) {
       userId = user.id;
+      lastSignInAt = user.last_sign_in_at ?? null;
     }
   } catch {
     userId = null;
@@ -204,6 +207,16 @@ export async function POST(req: NextRequest) {
           "Your account has been suspended by the administrator.",
       },
       { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  if (isSessionKilled(userControl, lastSignInAt)) {
+    return NextResponse.json(
+      {
+        error: "Sesi kamu telah diakhiri. Silakan masuk kembali.",
+        errorEn: "Your session has been terminated. Please sign in again.",
+      },
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   }
 

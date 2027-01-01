@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/supabase/mappers";
-import { getAppSettings, getUserControl } from "@/lib/ops/controls";
+import {
+  getAppSettings,
+  getUserControl,
+  isSessionKilled,
+} from "@/lib/ops/controls";
 import {
   isFonnteConfigured,
   isValidWhatsAppNumber,
@@ -90,6 +94,7 @@ export async function POST(req: NextRequest) {
   // Require live Supabase Cloud session
   let cloudUserId: string | null = null;
   let cloudUserName: string | null = null;
+  let lastSignInAt: string | null = null;
   try {
     const supabase = await createClient();
     const {
@@ -98,6 +103,7 @@ export async function POST(req: NextRequest) {
     } = await supabase.auth.getUser();
     if (!authError && user) {
       cloudUserId = user.id;
+      lastSignInAt = user.last_sign_in_at ?? null;
       cloudUserName =
         (user.user_metadata?.full_name as string | undefined) ||
         user.email?.split("@")[0] ||
@@ -147,6 +153,17 @@ export async function POST(req: NextRequest) {
         errorEn: "WhatsApp bot service is temporarily paused by the administrator.",
       },
       { status: 503, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
+  if (isSessionKilled(userControl, lastSignInAt)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Sesi kamu telah diakhiri. Silakan masuk kembali.",
+        errorEn: "Your session has been terminated. Please sign in again.",
+      },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 

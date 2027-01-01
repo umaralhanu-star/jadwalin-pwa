@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  getAppSettings,
+  getUserControl,
+  isSessionKilled,
+} from "@/lib/ops/controls";
 import { isWebPushConfigured, sendPushToUsers } from "@/lib/push/server";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +41,33 @@ export async function POST(req: NextRequest) {
         errorEn: "Invalid session. Please sign in first.",
       },
       { status: 401, headers: NO_STORE }
+    );
+  }
+
+  const [appSettings, userControl] = await Promise.all([
+    getAppSettings(),
+    getUserControl(user.id),
+  ]);
+
+  if (isSessionKilled(userControl, user.last_sign_in_at)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Sesi kamu telah diakhiri. Silakan masuk kembali.",
+        errorEn: "Your session has been terminated. Please sign in again.",
+      },
+      { status: 401, headers: NO_STORE }
+    );
+  }
+
+  if (userControl.is_banned || userControl.push_disabled || !appSettings.push_global_enabled) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Pengiriman notifikasi HP sedang dibatasi atau dinonaktifkan sementara.",
+        errorEn: "Push notifications are currently restricted or temporarily paused.",
+      },
+      { status: 403, headers: NO_STORE }
     );
   }
 

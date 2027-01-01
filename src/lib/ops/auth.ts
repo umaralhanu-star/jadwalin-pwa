@@ -10,8 +10,7 @@ export const OPS_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow, noarchive",
 } as const;
 
-// In-memory brute-force guard for Admin Action PIN (max 5 failed attempts / 15 min)
-const pinFailBucket = new Map<string, number[]>();
+// Persistent DB-backed brute-force guard for Admin Action PIN (max 5 failed attempts / 15 min)
 const PIN_MAX_FAILS = 5;
 const PIN_WINDOW_MS = 15 * 60 * 1000;
 
@@ -135,17 +134,22 @@ export async function verifyAdminActionPin(
     };
   }
 
-  const now = Date.now();
-  const recentFails = (pinFailBucket.get(adminUserId) || []).filter(
-    (ts) => now - ts < PIN_WINDOW_MS
-  );
-  if (recentFails.length >= PIN_MAX_FAILS) {
-    pinFailBucket.set(adminUserId, recentFails);
+  // Check persistent failure count in admin_logs across all serverless instances
+  const windowStartIso = new Date(Date.now() - PIN_WINDOW_MS).toISOString();
+  const { count: recentFailCount } = await admin
+    .from("admin_logs")
+    .select("id", { count: "exact", head: true })
+    .eq("admin_user_id", adminUserId)
+    .eq("action", "pin_verification_failed")
+    .gte("created_at", windowStartIso);
+
+  const failedSoFar = recentFailCount ?? 0;
+  if (failedSoFar >= PIN_MAX_FAILS) {
     return {
       ok: false,
       status: 429,
       error:
-        "Terlalu banyak percobaan Admin PIN salah. Tunggu 15 menit lalu coba lagi.",
+        "Terlalu banyak percobaan Admin PIN salah (5/5 dalam 15 menit). Tunggu 15 menit lalu coba lagi.",
     };
   }
 
@@ -155,8 +159,7 @@ export async function verifyAdminActionPin(
   const matched = a.length === b.length && timingSafeEqual(a, b);
 
   if (!matched) {
-    recentFails.push(now);
-    pinFailBucket.set(adminUserId, recentFails);
+    const nextFailCount = failedSoFar + 1;
     await logAdminAction(admin, {
       adminUserId,
       action: "pin_verification_failed",
@@ -164,16 +167,15 @@ export async function verifyAdminActionPin(
       targetId: attemptedAction,
       details: {
         attemptedAction,
-        failedCountInWindow: recentFails.length,
+        failedCountInWindow: nextFailCount,
       },
     });
     return {
       ok: false,
       status: 403,
-      error: `Admin PIN salah (${recentFails.length}/${PIN_MAX_FAILS} percobaan).`,
+      error: `Admin PIN salah (${nextFailCount}/${PIN_MAX_FAILS} percobaan dalam 15 menit).`,
     };
   }
 
-  pinFailBucket.delete(adminUserId);
   return { ok: true };
 }

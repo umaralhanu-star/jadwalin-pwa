@@ -63,6 +63,7 @@ import {
 interface ProfilTabProps {
   onOpenWaModal: () => void;
   onOpenNotifs: () => void;
+  isOpsAuthorized?: boolean;
 }
 
 const accent = "text-teal-brand dark:text-teal-400";
@@ -101,7 +102,11 @@ function compressAvatarImage(file: File): Promise<string> {
   });
 }
 
-export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
+export function ProfilTab({
+  onOpenWaModal,
+  onOpenNotifs,
+  isOpsAuthorized = false,
+}: ProfilTabProps) {
   const {
     currentUser,
     isCloudAccount,
@@ -147,26 +152,6 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [showResetModal, setShowResetModal] = useState(false);
   const [showDeleteAccModal, setShowDeleteAccModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [isOpsAuthorized, setIsOpsAuthorized] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    if (!isCloudAccount) {
-      setIsOpsAuthorized(false);
-      return;
-    }
-    fetch("/api/ops/access", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { authorized: false }))
-      .then((data: { authorized?: boolean }) => {
-        if (alive) setIsOpsAuthorized(Boolean(data?.authorized));
-      })
-      .catch(() => {
-        if (alive) setIsOpsAuthorized(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [isCloudAccount, currentUser?.id]);
   const [icsExportNotice, setIcsExportNotice] = useState<string | null>(null);
   const [deleteAccErr, setDeleteAccErr] = useState<string | null>(null);
   const [deletingAcc, setDeletingAcc] = useState(false);
