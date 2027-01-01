@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { AlinRequestBody, runAlinCompletion } from "@/lib/alin/engine";
 import {
   getAppSettings,
@@ -292,6 +293,31 @@ export async function POST(req: NextRequest) {
         },
       }
     );
+  }
+
+  // Persistent DB-backed hourly cap (immune to serverless cold starts)
+  const admin = createAdminClient();
+  if (admin) {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count: dbHourlyCount } = await admin
+      .from("alin_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("role", "user")
+      .gte("created_at", oneHourAgo);
+
+    if ((dbHourlyCount ?? 0) >= 30) {
+      return NextResponse.json(
+        {
+          error: "Batas pemakaian Alin AI per jam (30 pesan) tercapai. Coba lagi nanti ya.",
+          errorEn: "Hourly Alin AI limit (30 messages) reached. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: { ...NO_STORE_HEADERS, "Retry-After": "600" },
+        }
+      );
+    }
   }
 
   // 4. Parse & validate request body

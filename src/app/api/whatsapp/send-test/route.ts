@@ -8,6 +8,7 @@ import {
   isSessionKilled,
 } from "@/lib/ops/controls";
 import {
+  getWhatsAppPhoneVariants,
   isFonnteConfigured,
   isValidWhatsAppNumber,
   normalizeWhatsAppNumber,
@@ -176,6 +177,29 @@ export async function POST(req: NextRequest) {
       },
       { status: 403, headers: { "Cache-Control": "private, no-store" } }
     );
+  }
+
+  // Prevent sending test messages to a WhatsApp number owned by another Jadwalin account
+  if (admin) {
+    const variants = getWhatsAppPhoneVariants(normalizedTarget);
+    if (variants.length > 0) {
+      const { data: conflict } = await admin
+        .from("profiles")
+        .select("id")
+        .in("whatsapp_number", variants)
+        .neq("id", cloudUserId)
+        .limit(1);
+      if (conflict && conflict.length > 0) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Nomor WhatsApp ini sudah terhubung ke akun Jadwalin lain.",
+            errorEn: "This WhatsApp number is already linked to another Jadwalin account.",
+          },
+          { status: 409, headers: { "Cache-Control": "private, no-store" } }
+        );
+      }
+    }
   }
 
   // Persistent DB rate limit for cloud accounts (max 6 tests per hour)

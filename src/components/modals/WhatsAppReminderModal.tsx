@@ -195,14 +195,29 @@ export function WhatsAppReminderModal({
         currentUser?.name || "Mahasiswa"
       }! Pengingat WhatsApp Jadwalin (${leadDesc}) sudah aktif. Kamu akan menerima pengingat otomatis sebelum deadline tugas.`;
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    playSound("check");
-    updateCurrentUserProfile({
+    setFeedback(null);
+    const saveRes = await updateCurrentUserProfile({
       waNumber: formattedFullNumber,
       waReminderEnabled: enabled && isPhoneValid,
       waReminderLeadTime: leadTime,
     });
+    if (!saveRes.ok) {
+      playSound("soft");
+      setFeedback({
+        tone: "error",
+        text:
+          saveRes.error ||
+          tr(
+            language,
+            "Gagal menyimpan nomor WhatsApp.",
+            "Failed to save WhatsApp number."
+          ),
+      });
+      return;
+    }
+    playSound("check");
     onClose();
   };
 
@@ -221,14 +236,30 @@ export function WhatsAppReminderModal({
     }
 
     playSound("tap");
-    updateCurrentUserProfile({
+    setSendingTest(true);
+    setFeedback(null);
+
+    const saveRes = await updateCurrentUserProfile({
       waNumber: formattedFullNumber,
       waReminderEnabled: true,
       waReminderLeadTime: leadTime,
     });
+    if (!saveRes.ok) {
+      setSendingTest(false);
+      playSound("soft");
+      setFeedback({
+        tone: "error",
+        text:
+          saveRes.error ||
+          tr(
+            language,
+            "Gagal menyimpan nomor WhatsApp.",
+            "Failed to save WhatsApp number."
+          ),
+      });
+      return;
+    }
     setEnabled(true);
-    setSendingTest(true);
-    setFeedback(null);
 
     try {
       const res = await fetch("/api/whatsapp/send-test", {

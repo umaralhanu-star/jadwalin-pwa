@@ -87,9 +87,10 @@ function getTodayWib(now: Date = new Date()): string {
   }).format(now);
 }
 
-function verifyOptionalWebhookSecret(req: NextRequest): boolean {
+function verifyWebhookSecret(req: NextRequest): boolean {
   const expected = process.env.FONNTE_WEBHOOK_SECRET?.trim();
-  if (!expected) return true;
+  // Fail-closed: reject all webhook requests unless FONNTE_WEBHOOK_SECRET is configured
+  if (!expected) return false;
 
   const provided =
     req.nextUrl.searchParams.get("secret") ||
@@ -138,16 +139,17 @@ export async function GET() {
       service: "jadwalin-whatsapp-alin-webhook",
       triggerPrefix: "alin <pesan> / /alin <pesan>",
       fonnteConfigured: isFonnteConfigured(),
+      webhookSecretConfigured: Boolean(process.env.FONNTE_WEBHOOK_SECRET?.trim()),
     },
     { status: 200, headers: { "Cache-Control": "private, no-store" } }
   );
 }
 
 export async function POST(req: NextRequest) {
-  if (!verifyOptionalWebhookSecret(req)) {
+  if (!verifyWebhookSecret(req)) {
     return NextResponse.json(
-      { ok: false, error: "Invalid webhook secret" },
-      { status: 401 }
+      { ok: false, error: "Invalid or missing webhook secret" },
+      { status: 401, headers: WEBHOOK_NO_STORE }
     );
   }
 

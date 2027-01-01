@@ -440,7 +440,8 @@ export async function updateCloudTask(
     const { error } = await supabase
       .from("tasks")
       .update(personalUpdate)
-      .eq("id", task.id);
+      .eq("id", task.id)
+      .eq("user_id", userId);
     if (error) throw error;
   }
 }

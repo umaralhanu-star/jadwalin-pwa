@@ -1185,16 +1185,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       } catch (err) {
         setCurrentUser(prevUser);
+        const pgCode =
+          typeof err === "object" && err !== null && "code" in err
+            ? String((err as { code?: unknown }).code)
+            : "";
+        const rawMsg =
+          err instanceof Error
+            ? err.message
+            : typeof err === "object" && err !== null && "message" in err
+              ? String((err as { message?: unknown }).message)
+              : "";
+        const isDuplicateWa =
+          pgCode === "23505" &&
+          (rawMsg.includes("whatsapp") || rawMsg.includes("profiles_whatsapp"));
         return {
           ok: false,
-          error:
-            err instanceof Error
-              ? err.message
-              : tr(
-                  language,
-                  "Gagal memperbarui profil ke cloud.",
-                  "Failed to update cloud profile."
-                ),
+          error: isDuplicateWa
+            ? tr(
+                language,
+                "Nomor WhatsApp ini sudah terhubung ke akun Jadwalin lain.",
+                "This WhatsApp number is already linked to another Jadwalin account."
+              )
+            : rawMsg ||
+              tr(
+                language,
+                "Gagal memperbarui profil ke cloud.",
+                "Failed to update cloud profile."
+              ),
         };
       }
     },

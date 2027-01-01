@@ -1,9 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getUserControl, isSessionKilled } from "@/lib/ops/controls";
 
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
+const MAX_DEVICES_PER_USER = 5;
+const subscribeRateBucket = new Map<string, number[]>();
+
+function checkSubscribeRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const windowMs = 60 * 60 * 1000;
+  const hits = (subscribeRateBucket.get(userId) || []).filter(
+    (ts) => now - ts < windowMs
+  );
+  if (hits.length >= 20) {
+    subscribeRateBucket.set(userId, hits);
+    return false;
+  }
+  hits.push(now);
+  subscribeRateBucket.set(userId, hits);
+  return true;
+}
 
 export async function GET() {
   const supabase = await createClient();
@@ -45,6 +63,40 @@ export async function POST(req: NextRequest) {
         errorEn: "Please sign in first.",
       },
       { status: 401, headers: NO_STORE }
+    );
+  }
+
+  const userControl = await getUserControl(user.id);
+  if (isSessionKilled(userControl, user.last_sign_in_at)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Sesi kamu telah diakhiri. Silakan masuk kembali.",
+        errorEn: "Your session has been terminated. Please sign in again.",
+      },
+      { status: 401, headers: NO_STORE }
+    );
+  }
+
+  if (userControl.is_banned || userControl.push_disabled) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Layanan notifikasi HP pada akunmu sedang dibatasi.",
+        errorEn: "Push notifications are currently restricted on your account.",
+      },
+      { status: 403, headers: NO_STORE }
+    );
+  }
+
+  if (!checkSubscribeRateLimit(user.id)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Terlalu banyak permintaan pendaftaran perangkat. Coba lagi nanti.",
+        errorEn: "Too many device subscription requests. Please try again later.",
+      },
+      { status: 429, headers: NO_STORE }
     );
   }
 
@@ -108,6 +160,22 @@ export async function POST(req: NextRequest) {
       },
       { status: 500, headers: NO_STORE }
     );
+  }
+
+  // Enforce cap of MAX_DEVICES_PER_USER by pruning oldest extra subscriptions
+  const { data: userSubs } = await supabase
+    .from("push_subscriptions")
+    .select("id")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false });
+
+  if (userSubs && userSubs.length > MAX_DEVICES_PER_USER) {
+    const staleIds = userSubs.slice(MAX_DEVICES_PER_USER).map((s) => s.id);
+    await supabase
+      .from("push_subscriptions")
+      .delete()
+      .eq("user_id", user.id)
+      .in("id", staleIds);
   }
 
   return NextResponse.json({ ok: true }, { status: 200, headers: NO_STORE });
