@@ -1,7 +1,7 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { isAdminUserId } from "@/lib/ops/auth";
+import { isAdminUserId, verifyOpsUnlockCookie } from "@/lib/ops/auth";
 import { OpsConsole } from "@/components/ops/OpsConsole";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +19,13 @@ export default async function OpsJadwalinPage() {
       notFound();
     }
 
+    const initialUnlocked = await verifyOpsUnlockCookie(user.id);
+
     return (
       <OpsConsole
         operatorId={user.id}
         operatorEmail={user.email || "operator@jadwalin"}
+        initialUnlocked={initialUnlocked}
       />
     );
   } catch {

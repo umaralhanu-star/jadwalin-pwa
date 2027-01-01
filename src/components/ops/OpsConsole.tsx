@@ -11,10 +11,12 @@ import {
   CheckCircle2,
   Copy,
   Cpu,
+  Eraser,
   Flame,
   KeyRound,
   Layers,
   Loader2,
+  Lock,
   LogOut,
   Play,
   Power,
@@ -80,12 +82,20 @@ function shortId(id: string): string {
 export function OpsConsole({
   operatorId,
   operatorEmail,
+  initialUnlocked,
 }: {
   operatorId: string;
   operatorEmail: string;
+  initialUnlocked: boolean;
 }) {
+  const [unlocked, setUnlocked] = useState(initialUnlocked);
+  const [gatePin, setGatePin] = useState("");
+  const [gateBusy, setGateBusy] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+  const [locking, setLocking] = useState(false);
+
   const [tab, setTab] = useState<OpsTab>("telemetry");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialUnlocked);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; text: string } | null>(
     null
@@ -93,6 +103,7 @@ export function OpsConsole({
 
   const [overview, setOverview] = useState<OpsOverviewResponse | null>(null);
   const [users, setUsers] = useState<OpsUserItem[]>([]);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [classes, setClasses] = useState<OpsClassItem[]>([]);
   const [feedback, setFeedback] = useState<OpsFeedbackItem[]>([]);
   const [logs, setLogs] = useState<OpsAdminLogItem[]>([]);
@@ -167,6 +178,15 @@ export function OpsConsole({
           fetch("/api/ops/logs", { cache: "no-store" }),
         ]);
 
+        if (
+          ovRes.status === 423 ||
+          usrRes.status === 423 ||
+          clsRes.status === 423
+        ) {
+          setUnlocked(false);
+          return;
+        }
+
         if (ovRes.ok) {
           const data = (await ovRes.json()) as OpsOverviewResponse;
           setOverview(data);
@@ -199,8 +219,126 @@ export function OpsConsole({
   );
 
   useEffect(() => {
-    void loadAll(false);
-  }, [loadAll]);
+    if (unlocked) {
+      void loadAll(false);
+    }
+  }, [unlocked, loadAll]);
+
+  const handleGateUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (gateBusy || !gatePin.trim()) return;
+    setGateBusy(true);
+    setGateError(null);
+    try {
+      const res = await fetch("/api/ops/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: gatePin.trim() }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (res.ok && data.ok) {
+        setGatePin("");
+        setUnlocked(true);
+      } else {
+        setGateError(data.error || "Admin PIN ditolak.");
+      }
+    } catch {
+      setGateError("Koneksi ke server gagal.");
+    } finally {
+      setGateBusy(false);
+    }
+  };
+
+  const handleLockConsole = async () => {
+    if (locking) return;
+    setLocking(true);
+    try {
+      await fetch("/api/ops/lock", { method: "POST" });
+    } finally {
+      setLocking(false);
+      setOverview(null);
+      setUsers([]);
+      setSelectedUserIds([]);
+      setClasses([]);
+      setFeedback([]);
+      setLogs([]);
+      setUnlocked(false);
+    }
+  };
+
+  const toggleSelectUser = (id: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const triggerWipeUser = (u: OpsUserItem) => {
+    setPinChallenge({
+      title: `WIPE DATA // ${u.email}`,
+      subtitle: `Menghapus bersih seluruh tugas pribadi, jadwal pribadi, kalender, keanggotaan kelas/kelompok, chat Alin, notifikasi, WA & Push milik ${u.fullName}. Akun dan password TETAP AKTIF agar siap dipakai ulang.`,
+      confirmLabel: "EXECUTE WIPE DATA",
+      tone: "amber",
+      onConfirm: async ({ pin }) => {
+        const res = await fetch("/api/ops/users/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "wipe_data",
+            targetUserId: u.id,
+            pin,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          message?: string;
+          error?: string;
+        };
+        if (res.ok && data.ok) {
+          showToast("ok", data.message || "Data user berhasil dibersihkan.");
+          void loadAll(true);
+          return { ok: true };
+        }
+        return { ok: false, error: data.error || "Wipe data gagal." };
+      },
+    });
+  };
+
+  const triggerBulkWipe = () => {
+    if (selectedUserIds.length === 0) return;
+    const pickedEmails = users
+      .filter((u) => selectedUserIds.includes(u.id))
+      .map((u) => u.email)
+      .join(", ");
+    setPinChallenge({
+      title: `BULK WIPE // ${selectedUserIds.length} ACCOUNTS`,
+      subtitle: `Membersihkan seluruh data aktivitas (tugas, jadwal, kelas, chat Alin, WA & Push) untuk ${selectedUserIds.length} akun terpilih (${pickedEmails}) tanpa menghapus akunnya. Ideal untuk reset akun pameran.`,
+      confirmLabel: `WIPE ${selectedUserIds.length} ACCOUNTS`,
+      tone: "amber",
+      onConfirm: async ({ pin }) => {
+        const res = await fetch("/api/ops/users/action", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "wipe_bulk",
+            targetUserIds: selectedUserIds,
+            pin,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          message?: string;
+          error?: string;
+        };
+        if (res.ok && data.ok) {
+          setSelectedUserIds([]);
+          showToast("ok", data.message || "Bulk wipe selesai.");
+          void loadAll(true);
+          return { ok: true };
+        }
+        return { ok: false, error: data.error || "Bulk wipe gagal." };
+      },
+    });
+  };
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -634,6 +772,89 @@ export function OpsConsole({
     },
   ];
 
+  if (!unlocked) {
+    return (
+      <div className="min-h-dvh w-full flex items-center justify-center p-4">
+        <div className="relative w-full max-w-md border border-cyan-500/40 bg-[#060B12]/95 p-6 font-mono text-slate-100 shadow-[0_0_50px_rgba(6,182,212,0.16)]">
+          <span className="pointer-events-none absolute -top-px -left-px h-3.5 w-3.5 border-t-2 border-l-2 border-cyan-400" />
+          <span className="pointer-events-none absolute -top-px -right-px h-3.5 w-3.5 border-t-2 border-r-2 border-cyan-400" />
+          <span className="pointer-events-none absolute -bottom-px -left-px h-3.5 w-3.5 border-b-2 border-l-2 border-cyan-400" />
+          <span className="pointer-events-none absolute -bottom-px -right-px h-3.5 w-3.5 border-b-2 border-r-2 border-cyan-400" />
+
+          <div className="flex items-center gap-3 border-b border-cyan-500/20 pb-4">
+            <div className="grid size-10 place-items-center border border-cyan-400/50 bg-cyan-500/10 text-cyan-300">
+              <Lock size={18} />
+            </div>
+            <div>
+              <p className="text-[10px] tracking-[0.2em] text-cyan-400">
+                TERMINAL LOCKED // CLEARANCE GATE
+              </p>
+              <h1 className="mt-0.5 text-sm font-bold tracking-wider text-white">
+                JADWALIN // OPS TERMINAL
+              </h1>
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs text-slate-400 font-sans leading-relaxed">
+            Operator terverifikasi:{" "}
+            <span className="font-mono text-cyan-300">{operatorEmail}</span>.
+            Masukkan <strong className="text-white">Admin PIN</strong> untuk
+            membuka sesi konsol (otomatis terkunci kembali setelah 30 menit).
+          </p>
+
+          <form onSubmit={handleGateUnlock} className="mt-4 space-y-3.5">
+            <div>
+              <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-cyan-400 mb-1.5">
+                <KeyRound size={12} />
+                ADMIN ACTION PIN
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                value={gatePin}
+                onChange={(e) => setGatePin(e.target.value)}
+                placeholder="••••••"
+                autoFocus
+                autoComplete="off"
+                className="h-11 w-full border border-cyan-500/40 bg-[#020408] px-3 text-center text-base tracking-[0.4em] text-cyan-300 placeholder:text-slate-700 focus:border-cyan-400 focus:outline-none"
+              />
+            </div>
+
+            {gateError && (
+              <div className="flex items-start gap-2 border border-red-500/50 bg-red-950/40 px-3 py-2 text-xs text-red-300 font-sans">
+                <AlertTriangle
+                  size={14}
+                  className="mt-0.5 shrink-0 text-red-400"
+                />
+                <span>{gateError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={gateBusy || !gatePin.trim()}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 border border-cyan-400/70 bg-cyan-500/20 text-xs font-bold uppercase tracking-[0.16em] text-cyan-200 hover:bg-cyan-500 hover:text-black transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              {gateBusy && <Loader2 size={14} className="animate-spin" />}
+              UNLOCK OPS TERMINAL
+            </button>
+          </form>
+
+          <div className="mt-4 pt-3 border-t border-slate-800/80 flex justify-between items-center text-[11px]">
+            <span className="text-slate-500">{shortId(operatorId)}</span>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-slate-400 hover:text-cyan-300"
+            >
+              <ArrowLeft size={12} />
+              KEMBALI KE APP
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-dvh w-full flex flex-col">
       {/* Top Tactical Command Bar */}
@@ -672,6 +893,16 @@ export function OpsConsole({
                 className={refreshing ? "animate-spin" : ""}
               />
               SYNC
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleLockConsole()}
+              disabled={locking}
+              className="inline-flex h-9 items-center gap-1.5 border border-amber-500/40 bg-amber-500/10 px-3 font-mono text-[11px] uppercase tracking-wider text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer disabled:opacity-50"
+              title="Kunci konsol kembali"
+            >
+              <Lock size={13} />
+              LOCK
             </button>
             <Link
               href="/"
@@ -1075,6 +1306,35 @@ export function OpsConsole({
                     </div>
                   </div>
 
+                  {/* Bulk Selection Action Bar (ideal for resetting 3 exhibition demo accounts at once) */}
+                  {selectedUserIds.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border border-amber-500/60 bg-amber-950/35 px-4 py-2.5 font-mono text-xs">
+                      <span className="text-amber-200">
+                        <strong className="text-amber-400">
+                          {selectedUserIds.length}
+                        </strong>{" "}
+                        AKUN DIPILIH UNTUK RESET DATA PAMERAN
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUserIds([])}
+                          className="h-8 border border-slate-700 px-3 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                        >
+                          BATAL
+                        </button>
+                        <button
+                          type="button"
+                          onClick={triggerBulkWipe}
+                          className="inline-flex h-8 items-center gap-1.5 border border-amber-400 bg-amber-500 px-3.5 text-[11px] font-bold text-black hover:bg-amber-400 cursor-pointer"
+                        >
+                          <Eraser size={13} />
+                          WIPE SELECTED ({selectedUserIds.length})
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* User Rows */}
                   <div className="space-y-2.5">
                     {filteredUsers.length === 0 ? (
@@ -1097,6 +1357,15 @@ export function OpsConsole({
                             {/* Left: Identity */}
                             <div className="min-w-0 flex-1 space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
+                                {!u.isSelfAdmin && (
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedUserIds.includes(u.id)}
+                                    onChange={() => toggleSelectUser(u.id)}
+                                    aria-label={`Pilih ${u.email}`}
+                                    className="size-4 accent-amber-400 cursor-pointer"
+                                  />
+                                )}
                                 <span className="font-semibold text-sm text-white truncate">
                                   {u.fullName || "(Tanpa Nama)"}
                                 </span>
@@ -1215,6 +1484,16 @@ export function OpsConsole({
 
                               {!u.isSelfAdmin && (
                                 <>
+                                  <button
+                                    type="button"
+                                    onClick={() => triggerWipeUser(u)}
+                                    className="inline-flex h-8 items-center gap-1.5 border border-amber-400/50 bg-amber-500/15 px-2.5 font-mono text-[11px] font-bold text-amber-200 hover:bg-amber-500 hover:text-black cursor-pointer"
+                                    title="Hapus semua data aktivitas user tanpa menghapus akun"
+                                  >
+                                    <Eraser size={12} />
+                                    WIPE
+                                  </button>
+
                                   <button
                                     type="button"
                                     onClick={() => triggerKillSession(u)}

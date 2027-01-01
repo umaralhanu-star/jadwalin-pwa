@@ -15,11 +15,14 @@ type UserActionType =
   | "unban"
   | "kill_session"
   | "kill_user"
+  | "wipe_data"
+  | "wipe_bulk"
   | "update_limits";
 
 interface UserActionBody {
   action?: UserActionType;
   targetUserId?: string;
+  targetUserIds?: string[];
   pin?: string;
   reason?: string;
   confirmEmail?: string;
@@ -27,6 +30,31 @@ interface UserActionBody {
   waDisabled?: boolean;
   pushDisabled?: boolean;
   devNotes?: string | null;
+}
+
+async function wipeSingleUserActivityData(
+  admin: NonNullable<ReturnType<typeof import("@/lib/supabase/admin").createAdminClient>>,
+  userId: string
+): Promise<void> {
+  await Promise.all([
+    admin.from("tasks").delete().eq("user_id", userId).is("class_id", null),
+    admin.from("task_user_status").delete().eq("user_id", userId),
+    admin.from("schedules").delete().eq("user_id", userId).is("class_id", null),
+    admin.from("academic_events").delete().eq("user_id", userId),
+    admin.from("class_members").delete().eq("user_id", userId),
+    admin.from("study_group_members").delete().eq("user_id", userId),
+    admin.from("alin_messages").delete().eq("user_id", userId),
+    admin.from("notifications").delete().eq("user_id", userId),
+    admin.from("push_subscriptions").delete().eq("user_id", userId),
+    admin
+      .from("profiles")
+      .update({
+        whatsapp_number: null,
+        wa_reminder_enabled: false,
+        notifs_last_read_at: null,
+      })
+      .eq("id", userId),
+  ]);
 }
 
 export async function POST(req: NextRequest) {
@@ -46,6 +74,69 @@ export async function POST(req: NextRequest) {
   }
 
   const action = body.action;
+
+  // Handle bulk wipe separately (multiple targetUserIds, 1 PIN verification)
+  if (action === "wipe_bulk") {
+    const rawIds = Array.isArray(body.targetUserIds) ? body.targetUserIds : [];
+    const validIds = Array.from(
+      new Set(
+        rawIds
+          .map((id) => (typeof id === "string" ? id.trim() : ""))
+          .filter((id) => isUuid(id) && !isAdminUserId(id))
+      )
+    ).slice(0, 20);
+
+    if (validIds.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "Pilih minimal 1 user non-admin untuk di-wipe." },
+        { status: 400, headers: OPS_HEADERS }
+      );
+    }
+
+    const pinCheck = await verifyAdminActionPin(
+      admin,
+      operator.id,
+      body.pin,
+      "user:wipe_bulk"
+    );
+    if (!pinCheck.ok) {
+      return NextResponse.json(
+        { ok: false, error: pinCheck.error },
+        { status: pinCheck.status, headers: OPS_HEADERS }
+      );
+    }
+
+    const { data: targetProfiles } = await admin
+      .from("profiles")
+      .select("id, email")
+      .in("id", validIds);
+
+    const targets = targetProfiles || [];
+    for (const t of targets) {
+      await wipeSingleUserActivityData(admin, t.id);
+    }
+
+    await logAdminAction(admin, {
+      adminUserId: operator.id,
+      action: "user_wipe_bulk",
+      targetType: "user",
+      targetId: `${targets.length}_users`,
+      details: {
+        count: targets.length,
+        emails: targets.map((t) => t.email),
+      },
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        wipedCount: targets.length,
+        message: `Data dari ${targets.length} akun berhasil dibersihkan (akun tetap aktif).`,
+      },
+      { status: 200, headers: OPS_HEADERS }
+    );
+  }
+
   const targetUserId = (body.targetUserId || "").trim();
 
   if (!action || !isUuid(targetUserId)) {
@@ -55,15 +146,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Safety lock: never allow banning/killing an admin account
+  // Safety lock: never allow banning/killing/wiping an admin account
   if (
-    (action === "ban" || action === "kill_session" || action === "kill_user") &&
+    (action === "ban" ||
+      action === "kill_session" ||
+      action === "kill_user" ||
+      action === "wipe_data") &&
     isAdminUserId(targetUserId)
   ) {
     return NextResponse.json(
       {
         ok: false,
-        error: "Akun operator/admin tidak dapat dibanned atau dihapus dari konsol.",
+        error: "Akun operator/admin tidak dapat dibanned, di-wipe, atau dihapus dari konsol.",
       },
       { status: 400, headers: OPS_HEADERS }
     );
@@ -87,7 +181,8 @@ export async function POST(req: NextRequest) {
     action === "ban" ||
     action === "unban" ||
     action === "kill_session" ||
-    action === "kill_user";
+    action === "kill_user" ||
+    action === "wipe_data";
 
   if (requiresPin) {
     const pinCheck = await verifyAdminActionPin(
@@ -233,6 +328,29 @@ export async function POST(req: NextRequest) {
       {
         ok: true,
         message: `Sesi ${targetProfile.email} berhasil diputus (paksa logout).`,
+      },
+      { status: 200, headers: OPS_HEADERS }
+    );
+  }
+
+  if (action === "wipe_data") {
+    await wipeSingleUserActivityData(admin, targetUserId);
+
+    await logAdminAction(admin, {
+      adminUserId: operator.id,
+      action: "user_wipe_data",
+      targetType: "user",
+      targetId: targetUserId,
+      details: {
+        email: targetProfile.email,
+        fullName: targetProfile.full_name,
+      },
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        message: `Seluruh data aktivitas ${targetProfile.email} berhasil dibersihkan (akun tetap aktif).`,
       },
       { status: 200, headers: OPS_HEADERS }
     );

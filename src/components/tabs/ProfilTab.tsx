@@ -37,7 +37,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useBackHandler } from "@/lib/backNavigation";
@@ -133,6 +133,7 @@ export function ProfilTab({
   } = useApp();
 
   const t = (id: string, en: string) => tr(language, id, en);
+  const router = useRouter();
 
   const [subView, setSubView] = useState<
     "main" | "account" | "settings" | "faq" | "feedback" | "privacy" | "about"
@@ -152,6 +153,44 @@ export function ProfilTab({
   const [showResetModal, setShowResetModal] = useState(false);
   const [showDeleteAccModal, setShowDeleteAccModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [showOpsPinModal, setShowOpsPinModal] = useState(false);
+  const [opsPinInput, setOpsPinInput] = useState("");
+  const [opsPinBusy, setOpsPinBusy] = useState(false);
+  const [opsPinError, setOpsPinError] = useState<string | null>(null);
+
+  const handleUnlockOpsConsole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (opsPinBusy || !opsPinInput.trim()) return;
+    setOpsPinBusy(true);
+    setOpsPinError(null);
+    try {
+      const res = await fetch("/api/ops/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: opsPinInput.trim() }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (res.ok && data.ok) {
+        playSound("check");
+        setShowOpsPinModal(false);
+        setOpsPinInput("");
+        router.push("/ops-jadwalin");
+      } else {
+        playSound("soft");
+        setOpsPinError(
+          data.error ||
+            t("Admin PIN salah atau tidak valid.", "Invalid Admin PIN.")
+        );
+      }
+    } catch {
+      playSound("soft");
+      setOpsPinError(
+        t("Gagal menghubungi server.", "Failed to connect to server.")
+      );
+    } finally {
+      setOpsPinBusy(false);
+    }
+  };
   const [icsExportNotice, setIcsExportNotice] = useState<string | null>(null);
   const [deleteAccErr, setDeleteAccErr] = useState<string | null>(null);
   const [deletingAcc, setDeletingAcc] = useState(false);
@@ -1439,41 +1478,27 @@ export function ProfilTab({
               <ChevronRight size={17} className={muted} />
             </span>
           </button>
+
+          {isOpsAuthorized && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound("tap");
+                setOpsPinInput("");
+                setOpsPinError(null);
+                setShowOpsPinModal(true);
+              }}
+              className={listRow}
+            >
+              <span className="inline-flex items-center gap-3.5 text-[15px] font-semibold">
+                <Terminal size={19} className={accent} />
+                {t("Konsol Developer", "Developer Console")}
+              </span>
+              <ChevronRight size={17} className={muted} />
+            </button>
+          )}
         </div>
       </section>
-
-      {/* Hidden Tactical Developer Entry (rendered ONLY when server confirms ADMIN_USER_ID) */}
-      {isOpsAuthorized && (
-        <section aria-label="Developer Console">
-          <Link
-            href="/ops-jadwalin"
-            onClick={() => playSound("tap")}
-            className="group relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border border-cyan-500/40 bg-[#050A12] px-4 py-3.5 text-left shadow-[0_8px_24px_rgba(6,182,212,0.14)] transition-all hover:border-cyan-400"
-          >
-            <span className="inline-flex items-center gap-3 min-w-0">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-cyan-400/40 bg-cyan-500/15 text-cyan-300">
-                <Terminal size={18} />
-              </span>
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.16em] text-cyan-300">
-                  <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  OPS TERMINAL // DEV
-                </span>
-                <span className="mt-0.5 block text-xs text-slate-300 truncate">
-                  {t(
-                    "Kontrol User, Broadcast Push, Kill-Switch & Audit",
-                    "User Control, Push Blast, Kill-Switch & Audit"
-                  )}
-                </span>
-              </span>
-            </span>
-            <ChevronRight
-              size={17}
-              className="shrink-0 text-cyan-400 transition-transform group-hover:translate-x-0.5"
-            />
-          </Link>
-        </section>
-      )}
 
       {/* Keluar Button (with confirmation warning sheet) */}
       <div className="pt-1">
@@ -1486,6 +1511,62 @@ export function ProfilTab({
           {t("Keluar", "Log Out")}
         </button>
       </div>
+
+      {/* Developer Console PIN Gate Sheet */}
+      {isOpsAuthorized && (
+        <BottomSheet
+          open={showOpsPinModal}
+          onClose={() => {
+            if (!opsPinBusy) setShowOpsPinModal(false);
+          }}
+          title={t("Verifikasi PIN Developer", "Developer PIN Verification")}
+          badge={t("Akses Terbatas", "Restricted")}
+        >
+          <form onSubmit={handleUnlockOpsConsole} className="space-y-4">
+            <p className={`text-sm leading-relaxed ${muted}`}>
+              {t(
+                "Masukkan Admin PIN untuk membuka Konsol Developer.",
+                "Enter your Admin PIN to unlock the Developer Console."
+              )}
+            </p>
+            <div>
+              <input
+                type="password"
+                inputMode="numeric"
+                value={opsPinInput}
+                onChange={(e) => setOpsPinInput(e.target.value)}
+                placeholder="••••••"
+                autoFocus
+                autoComplete="off"
+                className={`${inputCls} text-center text-base font-mono tracking-[0.4em]`}
+              />
+            </div>
+            {opsPinError && (
+              <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+                {opsPinError}
+              </p>
+            )}
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={opsPinBusy}
+                onClick={() => setShowOpsPinModal(false)}
+                className="h-11 flex-1 rounded-xl bg-slate-100 text-slate-800 hover:bg-slate-200/80 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 font-semibold text-sm cursor-pointer"
+              >
+                {t("Batal", "Cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={opsPinBusy || !opsPinInput.trim()}
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-brand hover:bg-teal-dark text-white font-semibold text-sm disabled:opacity-50 cursor-pointer"
+              >
+                {opsPinBusy && <Loader2 size={15} className="animate-spin" />}
+                {t("Buka Konsol", "Unlock")}
+              </button>
+            </div>
+          </form>
+        </BottomSheet>
+      )}
 
       {/* Logout Confirmation BottomSheet */}
       <BottomSheet

@@ -1,9 +1,13 @@
-import { timingSafeEqual } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
+
+export const OPS_UNLOCK_COOKIE = "jadwalin_ops_gate";
+export const OPS_UNLOCK_TTL_SECONDS = 30 * 60; // 30 minutes
 
 export const OPS_HEADERS = {
   "Cache-Control": "private, no-store",
@@ -54,11 +58,62 @@ export type OpsAuthResult =
       response: NextResponse;
     };
 
+function getOpsCookieSigningKey(): string | null {
+  const pin = process.env.ADMIN_ACTION_PIN?.trim() || "";
+  const secret = process.env.SUPABASE_SECRET_KEY?.trim() || "";
+  if (!pin || !secret) return null;
+  return `${pin}::${secret}`;
+}
+
+function signOpsGatePayload(payload: string, key: string): string {
+  return createHmac("sha256", key).update(payload).digest("hex");
+}
+
+export function createOpsUnlockToken(userId: string): string | null {
+  const key = getOpsCookieSigningKey();
+  if (!key) return null;
+  const expiresAt = Date.now() + OPS_UNLOCK_TTL_SECONDS * 1000;
+  const payload = `${userId.trim().toLowerCase()}.${expiresAt}`;
+  const sig = signOpsGatePayload(payload, key);
+  return `${payload}.${sig}`;
+}
+
+export async function verifyOpsUnlockCookie(userId: string): Promise<boolean> {
+  const key = getOpsCookieSigningKey();
+  if (!key) return false;
+
+  try {
+    const cookieStore = await cookies();
+    const raw = cookieStore.get(OPS_UNLOCK_COOKIE)?.value || "";
+    const parts = raw.split(".");
+    if (parts.length !== 3) return false;
+
+    const [tokenUserId, expRaw, providedSig] = parts;
+    const expectedUserId = userId.trim().toLowerCase();
+    if (tokenUserId !== expectedUserId) return false;
+
+    const expiresAt = Number(expRaw);
+    if (!Number.isFinite(expiresAt) || Date.now() >= expiresAt) return false;
+
+    const expectedSig = signOpsGatePayload(`${tokenUserId}.${expRaw}`, key);
+    const a = Buffer.from(providedSig, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    return a.length === b.length && timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Strictly verifies the authenticated Supabase user via getUser() and matches
  * user.id against server-only ADMIN_USER_ID. Returns stealth 404 to everyone else.
+ * By default also requires an active HMAC PIN unlock cookie (returns 423 Locked if locked).
  */
-export async function requireOpsAdmin(): Promise<OpsAuthResult> {
+export async function requireOpsAdmin(options?: {
+  requireUnlocked?: boolean;
+}): Promise<OpsAuthResult> {
+  const requireUnlocked = options?.requireUnlocked !== false;
+
   if (getConfiguredAdminIds().length === 0) {
     return { ok: false, response: stealthNotFoundResponse() };
   }
@@ -76,6 +131,23 @@ export async function requireOpsAdmin(): Promise<OpsAuthResult> {
 
   if (!user || !isAdminUserId(user.id)) {
     return { ok: false, response: stealthNotFoundResponse() };
+  }
+
+  if (requireUnlocked) {
+    const unlocked = await verifyOpsUnlockCookie(user.id);
+    if (!unlocked) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            ok: false,
+            locked: true,
+            error: "Konsol terkunci. Masukkan Admin PIN untuk membuka akses.",
+          },
+          { status: 423, headers: OPS_HEADERS }
+        ),
+      };
+    }
   }
 
   const admin = createAdminClient();
