@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/supabase/mappers";
+import { getAppSettings, getUserControl } from "@/lib/ops/controls";
 import {
   isFonnteConfigured,
   isValidWhatsAppNumber,
@@ -131,6 +132,34 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = createAdminClient();
+
+  // Enforce global WA kill-switch & user ban/wa_disabled
+  const [appSettings, userControl] = await Promise.all([
+    getAppSettings(admin),
+    getUserControl(cloudUserId, admin),
+  ]);
+
+  if (!appSettings.wa_global_enabled) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Layanan bot WhatsApp sedang dinonaktifkan sementara oleh pengelola.",
+        errorEn: "WhatsApp bot service is temporarily paused by the administrator.",
+      },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
+  if (userControl.is_banned || userControl.wa_disabled) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Akses pengiriman WhatsApp pada akunmu sedang dibatasi.",
+        errorEn: "WhatsApp delivery is currently restricted on your account.",
+      },
+      { status: 403, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
 
   // Persistent DB rate limit for cloud accounts (max 6 tests per hour)
   if (cloudUserId && admin) {

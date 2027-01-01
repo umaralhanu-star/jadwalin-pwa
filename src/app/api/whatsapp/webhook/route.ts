@@ -12,6 +12,11 @@ import {
   runAlinCompletion,
 } from "@/lib/alin/engine";
 import {
+  getAppSettings,
+  getUserAlinCountTodayWib,
+  getUserControl,
+} from "@/lib/ops/controls";
+import {
   getWhatsAppPhoneVariants,
   isFonnteConfigured,
   normalizeWhatsAppNumber,
@@ -239,6 +244,37 @@ export async function POST(req: NextRequest) {
   }
 
   const language: Language = matchedProfile.language === "en" ? "en" : "id";
+
+  // 3c. Enforce global kill-switch & user controls before running Alin AI over WhatsApp
+  const [appSettings, userControl] = await Promise.all([
+    getAppSettings(admin),
+    getUserControl(matchedProfile.id, admin),
+  ]);
+
+  if (
+    !appSettings.wa_global_enabled ||
+    !appSettings.ai_global_enabled ||
+    userControl.is_banned ||
+    userControl.wa_disabled
+  ) {
+    return NextResponse.json(
+      { ok: true, ignored: "restricted_or_paused" },
+      { status: 200, headers: WEBHOOK_NO_STORE }
+    );
+  }
+
+  if (userControl.alin_daily_limit !== null) {
+    const usedToday = await getUserAlinCountTodayWib(matchedProfile.id, admin);
+    if (
+      userControl.alin_daily_limit <= 0 ||
+      usedToday >= userControl.alin_daily_limit
+    ) {
+      return NextResponse.json(
+        { ok: true, ignored: "daily_limit_reached" },
+        { status: 200, headers: WEBHOOK_NO_STORE }
+      );
+    }
+  }
   const timeFormat: TimeFormat =
     matchedProfile.time_format === "12h" ? "12h" : "24h";
   const userName =

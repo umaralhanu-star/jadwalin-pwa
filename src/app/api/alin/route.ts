@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { AlinRequestBody, runAlinCompletion } from "@/lib/alin/engine";
+import {
+  getAppSettings,
+  getUserAlinCountTodayWib,
+  getUserControl,
+} from "@/lib/ops/controls";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -170,6 +175,58 @@ export async function POST(req: NextRequest) {
       },
       { status: 401, headers: NO_STORE_HEADERS }
     );
+  }
+
+  // 1b. Enforce global AI kill-switch, user ban, and per-user daily quota
+  const [appSettings, userControl] = await Promise.all([
+    getAppSettings(),
+    getUserControl(userId),
+  ]);
+
+  if (!appSettings.ai_global_enabled) {
+    return NextResponse.json(
+      {
+        error: "Alin AI sedang dinonaktifkan sementara untuk pemeliharaan sistem.",
+        errorEn: "Alin AI is temporarily paused for system maintenance.",
+      },
+      { status: 503, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  if (userControl.is_banned) {
+    return NextResponse.json(
+      {
+        error:
+          userControl.banned_reason ||
+          "Akun kamu sedang ditangguhkan oleh pengelola.",
+        errorEn:
+          userControl.banned_reason ||
+          "Your account has been suspended by the administrator.",
+      },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  if (userControl.alin_daily_limit !== null) {
+    if (userControl.alin_daily_limit <= 0) {
+      return NextResponse.json(
+        {
+          error: "Akses Alin AI pada akunmu sedang dinonaktifkan oleh pengelola.",
+          errorEn: "Alin AI access on your account is currently restricted.",
+        },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    const usedToday = await getUserAlinCountTodayWib(userId);
+    if (usedToday >= userControl.alin_daily_limit) {
+      return NextResponse.json(
+        {
+          error: `Kuota harian Alin AI kamu (${userControl.alin_daily_limit} pesan/hari) sudah tercapai. Coba lagi besok ya.`,
+          errorEn: `Your daily Alin AI quota (${userControl.alin_daily_limit} messages/day) has been reached. Try again tomorrow.`,
+        },
+        { status: 429, headers: NO_STORE_HEADERS }
+      );
+    }
   }
 
   // 2. Reject oversized requests early

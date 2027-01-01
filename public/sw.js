@@ -1,4 +1,4 @@
-const CACHE_NAME = "jadwalin-pwa-v7";
+const CACHE_NAME = "jadwalin-pwa-v8";
 const PRECACHE_ASSETS = [
   "/",
   "/manifest.webmanifest",
@@ -40,8 +40,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API calls or Supabase Auth PKCE callbacks
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
+  // Never cache API calls, Supabase Auth callbacks, or stealth ops console
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/auth/") ||
+    url.pathname.startsWith("/ops-jadwalin")
+  )
+    return;
 
   // Navigation requests: Network-first, fallback to cached shell
   if (request.mode === "navigate") {

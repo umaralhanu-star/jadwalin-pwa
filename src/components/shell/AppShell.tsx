@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { LogOut, ShieldAlert, Wrench } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { TaskDetails } from "@/components/modals/TaskDetails";
 import { BottomNav } from "@/components/shell/BottomNav";
@@ -21,7 +22,63 @@ import { TAB_TRANSITION } from "@/lib/motion";
 import { playSound } from "@/lib/sound";
 
 export function AppShell() {
-  const { activeTab, setActiveTab, updateTaskStatus } = useApp();
+  const { activeTab, setActiveTab, updateTaskStatus, currentUser, logout, language } =
+    useApp();
+  const [accountGate, setAccountGate] = useState<{
+    isBanned: boolean;
+    bannedReason: string | null;
+    maintenanceMode: boolean;
+    maintenanceMessage: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const checkStatus = async () => {
+      try {
+        const res = await fetch("/api/account/status", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          authenticated?: boolean;
+          isAdmin?: boolean;
+          isBanned?: boolean;
+          bannedReason?: string | null;
+          forceLogoutAt?: string | null;
+          lastSignInAt?: string | null;
+          maintenanceMode?: boolean;
+          maintenanceMessage?: string;
+        };
+        if (!alive) return;
+
+        // Enforce immediate remote Kill Session
+        if (
+          data.authenticated &&
+          !data.isAdmin &&
+          data.forceLogoutAt &&
+          data.lastSignInAt &&
+          Date.parse(data.forceLogoutAt) > Date.parse(data.lastSignInAt)
+        ) {
+          logout();
+          return;
+        }
+
+        setAccountGate({
+          isBanned: Boolean(data.isBanned),
+          bannedReason: data.bannedReason || null,
+          maintenanceMode: Boolean(data.maintenanceMode),
+          maintenanceMessage: data.maintenanceMessage || "",
+        });
+      } catch {
+        // Offline / transient network error — keep app usable
+      }
+    };
+
+    void checkStatus();
+    const timer = window.setInterval(checkStatus, 60_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [currentUser?.id, logout]);
   const [scheduleView, setScheduleView] = useState<ScheduleView>("classes");
   const [scheduleDay, setScheduleDay] = useState<string | null>(null);
   const [pendingClassCode, setPendingClassCode] = useState<string | null>(null);
@@ -72,6 +129,52 @@ export function AppShell() {
   );
 
   const clearQuickUndo = useCallback(() => setQuickUndo(null), []);
+
+  if (accountGate?.isBanned) {
+    return (
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-white px-6 text-center dark:bg-[#09090B]">
+        <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400">
+          <ShieldAlert size={28} />
+        </div>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100">
+          {language === "en" ? "Account Suspended" : "Akun Ditangguhkan"}
+        </h1>
+        <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+          {accountGate.bannedReason ||
+            (language === "en"
+              ? "Your account access has been temporarily suspended by the administrator."
+              : "Akses akun kamu sedang ditangguhkan oleh pengelola Jadwalin.")}
+        </p>
+        <button
+          type="button"
+          onClick={logout}
+          className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 cursor-pointer"
+        >
+          <LogOut size={16} />
+          {language === "en" ? "Sign Out" : "Keluar Akun"}
+        </button>
+      </div>
+    );
+  }
+
+  if (accountGate?.maintenanceMode) {
+    return (
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-white px-6 text-center dark:bg-[#09090B]">
+        <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+          <Wrench size={26} />
+        </div>
+        <h1 className="text-xl font-bold text-slate-900 dark:text-zinc-100">
+          {language === "en" ? "Under Maintenance" : "Sedang Pemeliharaan"}
+        </h1>
+        <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
+          {accountGate.maintenanceMessage ||
+            (language === "en"
+              ? "Jadwalin is undergoing scheduled maintenance. Please check back in a moment."
+              : "Jadwalin sedang dalam pemeliharaan singkat. Silakan kembali beberapa saat lagi ya.")}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -66,6 +66,37 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_logs: {
+        Row: {
+          action: string
+          admin_user_id: string | null
+          created_at: string
+          details: NonNullable<Json>
+          id: string
+          target_id: string | null
+          target_type: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          admin_user_id?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          target_id?: string | null
+          target_type?: string | null
+        }
+        Update: {
+          action?: string
+          admin_user_id?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: string
+          target_id?: string | null
+          target_type?: string | null
+        }
+        Relationships: []
+      }
       alin_messages: {
         Row: {
           content: string
@@ -104,6 +135,28 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          updated_by: string | null
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: NonNullable<Json>
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: NonNullable<Json>
+        }
+        Relationships: []
       }
       class_announcements: {
         Row: {
@@ -825,6 +878,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      user_controls: {
+        Row: {
+          alin_daily_limit: number | null
+          banned_at: string | null
+          banned_reason: string | null
+          dev_notes: string | null
+          force_logout_at: string | null
+          is_banned: boolean
+          push_disabled: boolean
+          updated_at: string
+          user_id: string
+          wa_disabled: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          alin_daily_limit?: number | null
+          banned_at?: string | null
+          banned_reason?: string | null
+          dev_notes?: string | null
+          force_logout_at?: string | null
+          is_banned?: boolean
+          push_disabled?: boolean
+          updated_at?: string
+          user_id: string
+          wa_disabled?: boolean
+        }
+        Update: {
+          alin_daily_limit?: number | null
+          banned_at?: string | null
+          banned_reason?: string | null
+          dev_notes?: string | null
+          force_logout_at?: string | null
+          is_banned?: boolean
+          push_disabled?: boolean
+          updated_at?: string
+          user_id?: string
+          wa_disabled?: boolean
+        }
+        Relationships: []
       }
       wa_reminder_logs: {
         Row: {

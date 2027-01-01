@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAppSettings, getRestrictedUserIds } from "@/lib/ops/controls";
 import type { Language, TimeFormat } from "@/types/jadwalin";
 import {
   isFonnteConfigured,
@@ -79,6 +80,14 @@ export async function runWhatsAppReminderJob(
     return summary;
   }
 
+  const appSettings = await getAppSettings(admin);
+  if (!appSettings.wa_global_enabled) {
+    summary.errors.push("Global WA kill-switch aktif (wa_global_enabled=false).");
+    return summary;
+  }
+
+  const restrictedUserIds = await getRestrictedUserIds("wa", admin);
+
   // 1. Fetch all profiles with WhatsApp reminder enabled
   const { data: profiles, error: profilesError } = await admin
     .from("profiles")
@@ -94,8 +103,9 @@ export async function runWhatsAppReminderJob(
     return summary;
   }
 
-  const activeProfiles = (profiles || []).filter((p) =>
-    isValidWhatsAppNumber(p.whatsapp_number)
+  const activeProfiles = (profiles || []).filter(
+    (p) =>
+      !restrictedUserIds.has(p.id) && isValidWhatsAppNumber(p.whatsapp_number)
   );
   summary.checkedUsers = activeProfiles.length;
 

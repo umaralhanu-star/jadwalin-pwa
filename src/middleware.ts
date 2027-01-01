@@ -1,6 +1,28 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const OPS_ROUTE_PREFIX = "/ops-jadwalin";
+
+function isEdgeAdminUserId(userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  const raw = process.env.ADMIN_USER_ID || "";
+  const allowed = raw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (allowed.length === 0) return false;
+
+  const target = userId.trim().toLowerCase();
+  return allowed.some((id) => {
+    if (id.length !== target.length) return false;
+    let diff = 0;
+    for (let i = 0; i < id.length; i++) {
+      diff |= id.charCodeAt(i) ^ target.charCodeAt(i);
+    }
+    return diff === 0;
+  });
+}
+
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
@@ -37,6 +59,32 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
+
+  const pathname = request.nextUrl.pathname;
+  const isOpsRoute =
+    pathname === OPS_ROUTE_PREFIX || pathname.startsWith(`${OPS_ROUTE_PREFIX}/`);
+
+  if (isOpsRoute) {
+    // Strictly verify live session on Supabase Auth server and match ADMIN_USER_ID
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user || !isEdgeAdminUserId(user.id)) {
+      // Stealth 404: rewrite to non-existent route so Next.js renders standard 404 page
+      const rewriteRes = NextResponse.rewrite(
+        new URL("/__not_found_stealth__", request.url)
+      );
+      rewriteRes.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      rewriteRes.headers.set("Cache-Control", "private, no-store");
+      return rewriteRes;
+    }
+
+    supabaseResponse.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
+    return supabaseResponse;
+  }
 
   // Verify & refresh session JWT claims if nearing expiry
   await supabase.auth.getClaims();

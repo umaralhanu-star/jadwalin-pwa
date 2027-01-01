@@ -30,12 +30,14 @@ import {
   Smartphone,
   Snowflake,
   Sun,
+  Terminal,
   Trash2,
   User,
   Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
+import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useBackHandler } from "@/lib/backNavigation";
@@ -145,6 +147,26 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
   const [showResetModal, setShowResetModal] = useState(false);
   const [showDeleteAccModal, setShowDeleteAccModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [isOpsAuthorized, setIsOpsAuthorized] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    if (!isCloudAccount) {
+      setIsOpsAuthorized(false);
+      return;
+    }
+    fetch("/api/ops/access", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : { authorized: false }))
+      .then((data: { authorized?: boolean }) => {
+        if (alive) setIsOpsAuthorized(Boolean(data?.authorized));
+      })
+      .catch(() => {
+        if (alive) setIsOpsAuthorized(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isCloudAccount, currentUser?.id]);
   const [icsExportNotice, setIcsExportNotice] = useState<string | null>(null);
   const [deleteAccErr, setDeleteAccErr] = useState<string | null>(null);
   const [deletingAcc, setDeletingAcc] = useState(false);
@@ -1434,6 +1456,39 @@ export function ProfilTab({ onOpenWaModal, onOpenNotifs }: ProfilTabProps) {
           </button>
         </div>
       </section>
+
+      {/* Hidden Tactical Developer Entry (rendered ONLY when server confirms ADMIN_USER_ID) */}
+      {isOpsAuthorized && (
+        <section aria-label="Developer Console">
+          <Link
+            href="/ops-jadwalin"
+            onClick={() => playSound("tap")}
+            className="group relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border border-cyan-500/40 bg-[#050A12] px-4 py-3.5 text-left shadow-[0_8px_24px_rgba(6,182,212,0.14)] transition-all hover:border-cyan-400"
+          >
+            <span className="inline-flex items-center gap-3 min-w-0">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-cyan-400/40 bg-cyan-500/15 text-cyan-300">
+                <Terminal size={18} />
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.16em] text-cyan-300">
+                  <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  OPS TERMINAL // DEV
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-300 truncate">
+                  {t(
+                    "Kontrol User, Broadcast Push, Kill-Switch & Audit",
+                    "User Control, Push Blast, Kill-Switch & Audit"
+                  )}
+                </span>
+              </span>
+            </span>
+            <ChevronRight
+              size={17}
+              className="shrink-0 text-cyan-400 transition-transform group-hover:translate-x-0.5"
+            />
+          </Link>
+        </section>
+      )}
 
       {/* Keluar Button (with confirmation warning sheet) */}
       <div className="pt-1">

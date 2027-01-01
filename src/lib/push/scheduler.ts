@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAppSettings, getRestrictedUserIds } from "@/lib/ops/controls";
 import { formatDeadlineWib } from "@/lib/whatsapp/messages";
 import type { Language, TimeFormat } from "@/types/jadwalin";
 import { isWebPushConfigured, sendPushToUsers } from "./server";
@@ -50,6 +51,14 @@ export async function runWebPushReminderJob(options?: {
     return summary;
   }
 
+  const appSettings = await getAppSettings(admin);
+  if (!appSettings.push_global_enabled) {
+    summary.errors.push("Global Push kill-switch aktif (push_global_enabled=false).");
+    return summary;
+  }
+
+  const restrictedUserIds = await getRestrictedUserIds("push", admin);
+
   // 1. Find all distinct users who have at least one active push subscription
   const { data: subRows, error: subErr } = await admin
     .from("push_subscriptions")
@@ -61,7 +70,13 @@ export async function runWebPushReminderJob(options?: {
     return summary;
   }
 
-  const userIds = Array.from(new Set((subRows || []).map((r) => r.user_id)));
+  const userIds = Array.from(
+    new Set(
+      (subRows || [])
+        .map((r) => r.user_id)
+        .filter((id) => !restrictedUserIds.has(id))
+    )
+  );
   if (userIds.length === 0) return summary;
 
   const { data: profiles } = await admin
